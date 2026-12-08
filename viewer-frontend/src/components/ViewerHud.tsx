@@ -1,15 +1,18 @@
-import { ChevronDown, ChevronUp, Maximize2, Moon, RotateCcw, Sun } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  HelpCircle,
+  Maximize2,
+  Moon,
+  RotateCcw,
+  Sun,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { getIsDesktopViewport } from '../hooks/useIsDesktop';
 import { cx } from '../lib/cx';
 import type { StudioBackdrop } from './ModelViewer3D';
+import { ViewerTutorial } from './ViewerTutorial';
 import { Button, ExpiryPill, Panel, Wordmark } from './ui';
-
-function isDesktopViewport(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return true;
-  }
-  return window.matchMedia('(min-width: 768px)').matches;
-}
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
@@ -115,6 +118,7 @@ function ProjectInfoCard({
 interface ViewerToolbarProps {
   backdrop: StudioBackdrop;
   canFullscreen: boolean;
+  onShowHint: () => void;
   onResetCamera: () => void;
   onToggleBackdrop: () => void;
   onToggleFullscreen: () => void;
@@ -123,6 +127,7 @@ interface ViewerToolbarProps {
 function ViewerToolbar({
   backdrop,
   canFullscreen,
+  onShowHint,
   onResetCamera,
   onToggleBackdrop,
   onToggleFullscreen,
@@ -135,6 +140,18 @@ function ViewerToolbar({
       aria-label="Controles del visor 3D"
       className="pointer-events-auto flex items-center justify-end gap-2"
     >
+      <Button
+        tone={backdrop}
+        variant="secondary"
+        size="touch"
+        aria-label="Mostrar guía de navegación"
+        title="Guía de navegación"
+        onClick={onShowHint}
+        className="px-0"
+      >
+        <HelpCircle className="size-4" aria-hidden="true" />
+      </Button>
+
       <Button
         tone={backdrop}
         variant="secondary"
@@ -189,6 +206,7 @@ export interface ViewerHudProps {
   backdrop: StudioBackdrop;
   showGestureHint: boolean;
   canFullscreen: boolean;
+  onShowHint: () => void;
   onDismissHint: () => void;
   onResetCamera: () => void;
   onToggleBackdrop: () => void;
@@ -204,18 +222,19 @@ export function ViewerHud({
   backdrop,
   showGestureHint,
   canFullscreen,
+  onShowHint,
   onDismissHint,
   onResetCamera,
   onToggleBackdrop,
   onToggleFullscreen,
 }: ViewerHudProps) {
-  const [infoOpen, setInfoOpen] = useState<boolean>(isDesktopViewport);
+  const [infoOpen, setInfoOpen] = useState<boolean>(getIsDesktopViewport);
 
   useEffect(() => {
     if (!showGestureHint) {
       return;
     }
-    const timer = window.setTimeout(onDismissHint, 5500);
+    const timer = window.setTimeout(onDismissHint, 8500);
     return () => window.clearTimeout(timer);
   }, [showGestureHint, onDismissHint]);
 
@@ -241,8 +260,6 @@ export function ViewerHud({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [canFullscreen, onResetCamera, onToggleFullscreen]);
 
-  const isLight = backdrop === 'light';
-
   return (
     <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-4 sm:p-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
       <div>
@@ -256,20 +273,7 @@ export function ViewerHud({
         </header>
 
         {showGestureHint ? (
-          <div className="mt-3 flex justify-center">
-            <button
-              type="button"
-              onClick={onDismissHint}
-              className={cx(
-                'pointer-events-auto min-h-9 rounded-full border px-4 py-1.5 font-mono text-[11px] uppercase tracking-[0.06em] backdrop-blur-sm transition-opacity duration-150 cursor-pointer',
-                isLight
-                  ? 'border-ink-900/12 bg-paper/85 text-ink-900'
-                  : 'border-white/12 bg-ink-900/85 text-fog-200',
-              )}
-            >
-              Arrastra para rotar · Pellizca o usa la rueda para acercar
-            </button>
-          </div>
+          <ViewerTutorial backdrop={backdrop} onDismiss={onDismissHint} />
         ) : null}
       </div>
 
@@ -289,6 +293,7 @@ export function ViewerHud({
         <ViewerToolbar
           backdrop={backdrop}
           canFullscreen={canFullscreen}
+          onShowHint={onShowHint}
           onResetCamera={onResetCamera}
           onToggleBackdrop={onToggleBackdrop}
           onToggleFullscreen={onToggleFullscreen}

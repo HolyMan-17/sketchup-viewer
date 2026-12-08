@@ -75,8 +75,104 @@
   animation-delay: var(--delay, 0ms);
 }
 
+@keyframes tutorial-glide-x {
+  0%,
+  100% {
+    transform: translateX(-6px);
+  }
+  50% {
+    transform: translateX(6px);
+  }
+}
+
+@keyframes tutorial-wheel {
+  0%,
+  100% {
+    transform: translateY(-2.5px);
+    opacity: 0.7;
+  }
+  50% {
+    transform: translateY(2.5px);
+    opacity: 1;
+  }
+}
+
+@keyframes tutorial-pan {
+  0%,
+  100% {
+    transform: translate(-4px, 2px);
+  }
+  50% {
+    transform: translate(4px, -2px);
+  }
+}
+
+@keyframes tutorial-pinch-a {
+  0%,
+  100% {
+    transform: translate(3px, 3px);
+  }
+  50% {
+    transform: translate(-4px, -4px);
+  }
+}
+
+@keyframes tutorial-pinch-b {
+  0%,
+  100% {
+    transform: translate(-3px, -3px);
+  }
+  50% {
+    transform: translate(4px, 4px);
+  }
+}
+
+@keyframes tutorial-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.08);
+  }
+}
+
+.animate-tutorial-glide {
+  animation: tutorial-glide-x 2.4s ease-in-out infinite;
+}
+
+.animate-tutorial-wheel {
+  animation: tutorial-wheel 1.8s ease-in-out infinite;
+}
+
+.animate-tutorial-pan {
+  animation: tutorial-pan 2.6s ease-in-out infinite;
+}
+
+.animate-tutorial-pinch-a {
+  animation: tutorial-pinch-a 2.2s ease-in-out infinite;
+}
+
+.animate-tutorial-pinch-b {
+  animation: tutorial-pinch-b 2.2s ease-in-out infinite;
+}
+
+.animate-tutorial-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tutorial-pulse 2.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-rise {
+  .animate-rise,
+  .animate-tutorial-glide,
+  .animate-tutorial-wheel,
+  .animate-tutorial-pan,
+  .animate-tutorial-pinch-a,
+  .animate-tutorial-pinch-b,
+  .animate-tutorial-pulse {
     animation: none;
   }
 

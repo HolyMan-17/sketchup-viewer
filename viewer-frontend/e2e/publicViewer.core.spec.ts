@@ -4,7 +4,7 @@ const NOTES_TEXT =
   'Clóset de piso a techo con puertas corredizas en madera oscura, gavetas con cierre suave y módulos interiores.';
 
 test.describe('public 3D viewer E2E', () => {
-  test('creates a quote with default CLOSETS.glb and renders encrypted 3D viewer with compliant Spanish HUD', async ({
+  test('creates a quote with default CLOSETS.glb and renders encrypted 3D viewer with compliant Spanish HUD and viewport-adapted tutorial', async ({
     page,
   }, testInfo) => {
     test.slow();
@@ -51,6 +51,28 @@ test.describe('public 3D viewer E2E', () => {
     expect(box!.width).toBeGreaterThan(200);
     expect(box!.height).toBeGreaterThan(200);
 
+    // Verify viewport-adapted animated tutorial appears, meets 44x44px close target, and can be dismissed & re-opened
+    const tutorial = page.getByTestId('viewer-tutorial');
+    await expect(tutorial).toBeVisible();
+    if (testInfo.project.name === 'mobile') {
+      await expect(tutorial).toHaveAttribute('data-tutorial-mode', 'mobile');
+      await expect(page.getByTestId('tutorial-mobile-touch')).toBeVisible();
+    } else {
+      await expect(tutorial).toHaveAttribute('data-tutorial-mode', 'desktop');
+      await expect(page.getByTestId('tutorial-desktop-mouse')).toBeVisible();
+    }
+    const closeTutorialBtn = page.getByRole('button', { name: 'Cerrar guía' });
+    const closeTutorialBox = await closeTutorialBtn.boundingBox();
+    expect(closeTutorialBox).not.toBeNull();
+    expect(closeTutorialBox!.width).toBeGreaterThanOrEqual(44);
+    expect(closeTutorialBox!.height).toBeGreaterThanOrEqual(44);
+
+    await closeTutorialBtn.click();
+    await expect(tutorial).toBeHidden();
+    await page.getByRole('button', { name: 'Mostrar guía de navegación' }).click();
+    await expect(tutorial).toBeVisible();
+    await page.getByRole('button', { name: 'Cerrar guía' }).click();
+
     // Verify touch-action and overscroll-behavior on canvas host container
     const touchStyles = await canvas.evaluate((el) => {
       const parent = el.parentElement;
@@ -76,7 +98,7 @@ test.describe('public 3D viewer E2E', () => {
       .getByRole('toolbar', { name: 'Controles del visor 3D' })
       .locator('button');
     const buttonCount = await toolbarButtons.count();
-    expect(buttonCount).toBeGreaterThanOrEqual(2);
+    expect(buttonCount).toBeGreaterThanOrEqual(3);
     for (let i = 0; i < buttonCount; i += 1) {
       const btnBox = await toolbarButtons.nth(i).boundingBox();
       expect(btnBox).not.toBeNull();

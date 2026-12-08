@@ -121,6 +121,10 @@ export function PublicViewerPage() {
     }
   }, [canFullscreen]);
 
+  const handleShowHint = useCallback(() => {
+    setHintDismissed(false);
+  }, []);
+
   const handleDismissHint = useCallback(() => {
     setHintDismissed(true);
   }, []);
@@ -188,6 +192,7 @@ export function PublicViewerPage() {
         backdrop={backdrop}
         showGestureHint={Boolean(buffer && modelReady && !hintDismissed)}
         canFullscreen={canFullscreen}
+        onShowHint={handleShowHint}
         onDismissHint={handleDismissHint}
         onResetCamera={handleResetCamera}
         onToggleBackdrop={handleToggleBackdrop}

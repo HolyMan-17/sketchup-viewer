@@ -8,7 +8,10 @@ const SCREENSHOT_DIR =
 async function waitForSettledRender(page: Page) {
   await page.evaluate(async () => {
     await document.fonts?.ready;
-    await Promise.all(document.getAnimations().map((anim) => anim.finished));
+    const finiteAnimations = document
+      .getAnimations()
+      .filter((anim) => anim.effect?.getComputedTiming().iterations !== Infinity);
+    await Promise.all(finiteAnimations.map((anim) => anim.finished.catch(() => undefined)));
     await new Promise<void>((resolveFrame) =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolveFrame())),
     );
@@ -86,7 +89,9 @@ test('captures and verifies admin quotes, clients, and active 3D viewer', async 
   await captureIfRequested(page, `${testInfo.project.name}-admin-quotes.png`);
 
   await page.getByRole('link', { name: 'Clientes' }).click();
-  await expect(page.getByRole('heading', { name: 'Clientes' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('heading', { name: 'Clientes', exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
   await expect(page.getByText('Elena Vargas')).toBeVisible({ timeout: 15_000 });
   await waitForSettledRender(page);
   await captureIfRequested(page, `${testInfo.project.name}-admin-clients.png`);

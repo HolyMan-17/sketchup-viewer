@@ -17,6 +17,7 @@ export {
   type TextAreaProps,
   type TextInputProps,
 } from './Field';
+export { Modal, type ModalProps } from './Modal';
 export { PageHeader, type PageHeaderProps } from './PageHeader';
 export { Panel, type PanelProps } from './Panel';
 export { ProgressBar, Spinner, type ProgressBarProps, type SpinnerProps } from './Spinner';

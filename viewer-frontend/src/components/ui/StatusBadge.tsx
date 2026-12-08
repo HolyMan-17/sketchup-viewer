@@ -26,7 +26,13 @@ export interface LinkStatusIndicatorProps {
   state: LinkState;
 }
 
-/** Indicador inline sin píldora (`ENLACE ACTIVO` / `ENLACE VENCIDO`) para filas de presupuestos. */
+const LINK_STATE_LABEL: Record<LinkState, string> = {
+  active: 'ENLACE ACTIVO',
+  expired: 'ENLACE VENCIDO',
+  revoked: 'ENLACE REVOCADO',
+};
+
+/** Indicador inline sin píldora (`ENLACE ACTIVO` / `ENLACE VENCIDO` / `ENLACE REVOCADO`). */
 export function LinkStatusIndicator({ state }: LinkStatusIndicatorProps) {
   const isLive = state === 'active';
   return (
@@ -35,7 +41,7 @@ export function LinkStatusIndicator({ state }: LinkStatusIndicatorProps) {
         className={cx('size-2 rounded-full shrink-0', isLive ? 'bg-sage' : 'bg-rust')}
         aria-hidden="true"
       />
-      <span>{isLive ? 'ENLACE ACTIVO' : 'ENLACE VENCIDO'}</span>
+      <span>{LINK_STATE_LABEL[state]}</span>
     </span>
   );
 }
