@@ -16,7 +16,7 @@ export interface ClientSummary {
 
 export interface QuoteSummary {
   id: string;
-  clientId: string;
+  clientId: string | null;
   clientName: string;
   title: string;
   quoteRef: string | null;

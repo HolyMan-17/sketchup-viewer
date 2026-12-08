@@ -6,6 +6,7 @@ import {
   MAX_ENCRYPTED_MODEL_BYTES,
   MAX_MODEL_BYTES,
   QUOTE_STATUSES,
+  approveQuoteSchema,
   createClientSchema,
   createQuoteSchema,
   extendLinkSchema,
@@ -61,7 +62,7 @@ describe('client schemas', () => {
 });
 
 describe('quote and link schemas', () => {
-  it('validates quote creation and normalizes optional blank fields', () => {
+  it('validates quote creation with registered clientId and normalizes optional blank fields', () => {
     const parsed = createQuoteSchema.parse({
       clientId: 'client-123',
       title: '  Walnut Pantry & Island  ',
@@ -74,12 +75,47 @@ describe('quote and link schemas', () => {
 
     expect(parsed).toEqual({
       clientId: 'client-123',
+      clientName: null,
       title: 'Walnut Pantry & Island',
       quoteRef: null,
       notes: 'Soft-close hinges',
       internalNotes: null,
       r2Key: 'models/uuid-1.glb.enc',
       expiresAt: 1_800_000_000_000,
+    });
+  });
+
+  it('validates unregistered quick quotes with clientName only and rejects missing client identity', () => {
+    const quick = createQuoteSchema.parse({
+      clientId: null,
+      clientName: '  Visitante Rápido  ',
+      title: 'Mesa de Comedor',
+      r2Key: 'models/uuid-2.glb.enc',
+      expiresAt: 1_800_000_000_000,
+    });
+
+    expect(quick.clientId).toBeNull();
+    expect(quick.clientName).toBe('Visitante Rápido');
+
+    expect(() =>
+      createQuoteSchema.parse({
+        clientId: null,
+        clientName: '   ',
+        title: 'Mesa de Comedor',
+        r2Key: 'models/uuid-2.glb.enc',
+        expiresAt: 1_800_000_000_000,
+      }),
+    ).toThrow();
+  });
+
+  it('validates optional client registration payload when approving a quote', () => {
+    expect(approveQuoteSchema.parse(undefined)).toBeUndefined();
+    expect(
+      approveQuoteSchema.parse({
+        client: { name: '  Luis Pérez  ', phone: '+58 414 000 1111', notes: '' },
+      }),
+    ).toEqual({
+      client: { name: 'Luis Pérez', phone: '+58 414 000 1111', notes: null },
     });
   });
 

@@ -99,6 +99,8 @@ function QuoteRow({
 
 function QuotesListSection({
   isLoading,
+  isError,
+  errorMessage,
   totalCount,
   filtered,
   isCreating,
@@ -106,6 +108,8 @@ function QuotesListSection({
   onManage,
 }: {
   isLoading: boolean;
+  isError: boolean;
+  errorMessage: string | null;
   totalCount: number;
   filtered: QuoteSummary[];
   isCreating: boolean;
@@ -117,6 +121,17 @@ function QuotesListSection({
       <div className="flex justify-center py-14">
         <Spinner label="Cargando presupuestos" tone="light" />
       </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <p
+        role="alert"
+        className="rounded-md border border-rust/30 bg-rust/10 px-3.5 py-2.5 text-xs font-medium text-rust"
+      >
+        {errorMessage ?? 'No se pudieron cargar los presupuestos.'}
+      </p>
     );
   }
 
@@ -159,7 +174,7 @@ function QuotesListSection({
 }
 
 export function QuotesPage() {
-  const { data: quotes = [], isLoading } = useQuotes();
+  const { data: quotes = [], isLoading, isError, error } = useQuotes();
   const { data: clients = [] } = useClients();
   const [filter, setFilter] = useState<StatusFilter>('all');
   const [search, setSearch] = useState('');
@@ -253,6 +268,8 @@ export function QuotesPage() {
 
       <QuotesListSection
         isLoading={isLoading}
+        isError={isError}
+        errorMessage={error instanceof Error ? error.message : null}
         totalCount={quotes.length}
         filtered={filtered}
         isCreating={isCreating}

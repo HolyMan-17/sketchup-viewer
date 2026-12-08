@@ -11,6 +11,7 @@ const mockState = vi.hoisted(() => {
   let parseSpy = vi.fn();
   let setDecoderPathSpy = vi.fn();
   let controlsUpdateSpy = vi.fn();
+  let updateProjectionMatrixSpy = vi.fn();
   let cancelRafSpy = vi.fn();
   let latestCanvas: HTMLCanvasElement | null = null;
   let latestSceneBg: { hex: number } | null = null;
@@ -32,6 +33,35 @@ const mockState = vi.hoisted(() => {
   let latestControlsTarget = { x: 0, y: 0, z: 0 };
   let latestCameraPos = { x: 0, y: 0, z: 0 };
   let latestModelRootPos = { x: 0, y: 0, z: 0 };
+  let boxBounds: { min: [number, number, number]; max: [number, number, number] } = {
+    min: [-1, 0.5, -1],
+    max: [3, 2.5, 1],
+  };
+  let latestCamera: {
+    fov: number;
+    aspect: number;
+    near: number;
+    far: number;
+  } | null = null;
+  let latestControls: {
+    touches: { ONE: number; TWO: number };
+    enableDamping: boolean;
+    dampingFactor: number;
+    enablePan: boolean;
+    screenSpacePanning: boolean;
+    rotateSpeed: number;
+    panSpeed: number;
+    zoomSpeed: number;
+    zoomToCursor: boolean;
+    minPolarAngle: number;
+    maxPolarAngle: number;
+    minDistance: number;
+    maxDistance: number;
+  } | null = null;
+  let latestRenderer: {
+    shadowMap: { enabled: boolean; type: number; autoUpdate: boolean; needsUpdate: boolean };
+  } | null = null;
+  let renderSpy = vi.fn();
 
   return {
     disposeCalls,
@@ -46,6 +76,9 @@ const mockState = vi.hoisted(() => {
     },
     get controlsUpdateSpy() {
       return controlsUpdateSpy;
+    },
+    get updateProjectionMatrixSpy() {
+      return updateProjectionMatrixSpy;
     },
     get cancelRafSpy() {
       return cancelRafSpy;
@@ -92,6 +125,33 @@ const mockState = vi.hoisted(() => {
     set edgeOutlineCount(v: number) {
       edgeOutlineCount = v;
     },
+    get boxBounds() {
+      return boxBounds;
+    },
+    set boxBounds(v) {
+      boxBounds = v;
+    },
+    get latestCamera() {
+      return latestCamera;
+    },
+    set latestCamera(v) {
+      latestCamera = v;
+    },
+    get latestControls() {
+      return latestControls;
+    },
+    set latestControls(v) {
+      latestControls = v;
+    },
+    get latestRenderer() {
+      return latestRenderer;
+    },
+    set latestRenderer(v) {
+      latestRenderer = v;
+    },
+    get renderSpy() {
+      return renderSpy;
+    },
     latestControlsTarget,
     latestCameraPos,
     latestModelRootPos,
@@ -101,7 +161,9 @@ const mockState = vi.hoisted(() => {
       parseSpy = vi.fn();
       setDecoderPathSpy = vi.fn();
       controlsUpdateSpy = vi.fn();
+      updateProjectionMatrixSpy = vi.fn();
       cancelRafSpy = vi.fn();
+      renderSpy = vi.fn();
       latestCanvas = null;
       latestSceneBg = null;
       latestRendererToneMapping = 0;
@@ -109,6 +171,10 @@ const mockState = vi.hoisted(() => {
       woodMaterial = null;
       metalMaterial = null;
       edgeOutlineCount = 0;
+      boxBounds = { min: [-1, 0.5, -1], max: [3, 2.5, 1] };
+      latestCamera = null;
+      latestControls = null;
+      latestRenderer = null;
       latestControlsTarget = { x: 0, y: 0, z: 0 };
       latestCameraPos = { x: 0, y: 0, z: 0 };
       latestModelRootPos = { x: 0, y: 0, z: 0 };
@@ -165,9 +231,11 @@ vi.mock('three', () => {
   }
 
   class Box3 {
-    min = new Vector3(-1, 0.5, -1);
-    max = new Vector3(3, 2.5, 1);
+    min = new Vector3(...mockState.boxBounds.min);
+    max = new Vector3(...mockState.boxBounds.max);
     setFromObject() {
+      this.min.set(...mockState.boxBounds.min);
+      this.max.set(...mockState.boxBounds.max);
       return this;
     }
     isEmpty() {
@@ -212,8 +280,8 @@ vi.mock('three', () => {
   class PerspectiveCamera {
     fov: number;
     aspect: number;
-    near = 0.05;
-    far = 200;
+    near: number;
+    far: number;
     position = {
       x: 0,
       y: 0,
@@ -228,21 +296,27 @@ vi.mock('three', () => {
         this.set(v.x, v.y, v.z);
       },
     };
-    constructor(fov: number, aspect: number) {
+    constructor(fov: number, aspect: number, near = 0.05, far = 200) {
       this.fov = fov;
       this.aspect = aspect;
+      this.near = near;
+      this.far = far;
+      mockState.latestCamera = this;
     }
-    updateProjectionMatrix() {}
+    updateProjectionMatrix() {
+      mockState.updateProjectionMatrixSpy();
+    }
   }
 
   class WebGLRenderer {
     domElement: HTMLCanvasElement;
     _toneMapping = 0;
     _toneMappingExposure = 1;
-    shadowMap = { enabled: false, type: 0 };
+    shadowMap = { enabled: false, type: 0, autoUpdate: true, needsUpdate: false };
     constructor() {
       this.domElement = document.createElement('canvas');
       mockState.latestCanvas = this.domElement;
+      mockState.latestRenderer = this;
     }
     set toneMapping(v: number) {
       this._toneMapping = v;
@@ -262,7 +336,9 @@ vi.mock('three', () => {
       mockState.setPixelRatioSpy(ratio);
     }
     setSize() {}
-    render() {}
+    render() {
+      mockState.renderSpy();
+    }
     dispose() {
       mockState.disposeCalls.push('renderer');
     }
@@ -286,14 +362,23 @@ vi.mock('three', () => {
     }
   }
 
-  class HemisphereLight {}
+  class HemisphereLight {
+    intensity: number;
+    constructor(_sky?: number, _ground?: number, intensity = 1) {
+      this.intensity = intensity;
+    }
+  }
   class DirectionalLight {
+    intensity: number;
     position = new Vector3();
     castShadow = false;
     shadow = {
       mapSize: { width: 0, height: 0 },
       camera: { near: 0, far: 0, left: 0, right: 0, top: 0, bottom: 0 },
     };
+    constructor(_color?: number, intensity = 1) {
+      this.intensity = intensity;
+    }
   }
   class PlaneGeometry {
     dispose() {
@@ -301,17 +386,21 @@ vi.mock('three', () => {
     }
   }
   class ShadowMaterial {
+    opacity: number;
+    constructor(params?: { opacity?: number }) {
+      this.opacity = params?.opacity ?? 0.2;
+    }
     dispose() {
       mockState.disposeCalls.push('shadowPlaneMaterial');
     }
   }
   class Mesh {
     geometry: { dispose: () => void };
-    material: { dispose: () => void };
+    material: { dispose: () => void; opacity?: number };
     rotation = { x: 0 };
     position = new Vector3();
     receiveShadow = false;
-    constructor(geometry: { dispose: () => void }, material: { dispose: () => void }) {
+    constructor(geometry: { dispose: () => void }, material: { dispose: () => void; opacity?: number }) {
       this.geometry = geometry;
       this.material = material;
     }
@@ -341,8 +430,15 @@ vi.mock('three', () => {
   return {
     ACESFilmicToneMapping: 4,
     NeutralToneMapping: 6,
+    PCFShadowMap: 1,
     PCFSoftShadowMap: 2,
     SRGBColorSpace: 'srgb',
+    TOUCH: {
+      ROTATE: 0,
+      PAN: 1,
+      DOLLY_PAN: 2,
+      DOLLY_ROTATE: 3,
+    },
     Vector3,
     Color,
     Box3,
@@ -373,9 +469,17 @@ vi.mock('three/examples/jsm/controls/OrbitControls.js', () => ({
   OrbitControls: class {
     enableDamping = false;
     dampingFactor = 0.05;
+    enablePan = true;
+    screenSpacePanning = false;
+    rotateSpeed = 1;
+    panSpeed = 1;
+    zoomSpeed = 1;
+    zoomToCursor = false;
+    minPolarAngle = 0;
+    maxPolarAngle = Math.PI;
     minDistance = 0.5;
     maxDistance = 50;
-    maxPolarAngle = Math.PI;
+    touches = { ONE: 0, TWO: 2 };
     target = {
       x: 0,
       y: 0,
@@ -390,6 +494,9 @@ vi.mock('three/examples/jsm/controls/OrbitControls.js', () => ({
         this.set(v.x, v.y, v.z);
       },
     };
+    constructor() {
+      mockState.latestControls = this;
+    }
     update() {
       mockState.controlsUpdateSpy();
     }
@@ -543,18 +650,19 @@ describe('<ModelViewer3D />', () => {
     globalThis.cancelAnimationFrame = originalCancelRaf;
   });
 
-  it('uses NeutralToneMapping, normalizes dielectric wood materials, adds SketchUp outlines, and disposes on unmount', async () => {
+  it('defaults to crisp white studio backdrop, supports legible dark studio toggle, normalizes wood materials, adds SketchUp outlines, and disposes on unmount', async () => {
     const buffer = new Uint8Array([0x67, 0x6c, 0x54, 0x46, 1, 2, 3, 4]).buffer;
     const viewerRef = createRef<ModelViewer3DHandle>();
     const onFirstInteraction = vi.fn();
+    const onGesture = vi.fn();
 
     const { container, unmount, rerender } = render(
       <div className="h-[600px] w-[800px]">
         <ModelViewer3D
           ref={viewerRef}
           buffer={buffer}
-          backdrop="dark"
           onFirstInteraction={onFirstInteraction}
+          onGesture={onGesture}
         />
       </div>,
     );
@@ -566,14 +674,15 @@ describe('<ModelViewer3D />', () => {
     expect(mockState.setDecoderPathSpy).toHaveBeenCalledWith('/draco/');
     expect(mockState.setPixelRatioSpy).toHaveBeenCalledWith(2);
     expect(mockState.latestRendererToneMapping).toBe(6);
-    expect(mockState.latestRendererExposure).toBeLessThanOrEqual(0.95);
+    expect(mockState.latestRendererExposure).toBeLessThanOrEqual(1.0);
     expect(mockState.latestModelRootPos).toEqual({ x: -1, y: -0.5, z: -0 });
-    expect(mockState.latestSceneBg?.hex).toBe(0x0d1a33);
+    // Default backdrop is clean studio white
+    expect(mockState.latestSceneBg?.hex).toBe(0xf8f9fb);
 
     // SimLab dielectric wood material normalized to matte non-metallic + polygonOffset
     expect(mockState.woodMaterial?.metalness).toBe(0);
     expect(mockState.woodMaterial?.roughness).toBeGreaterThanOrEqual(0.78);
-    expect(mockState.woodMaterial?.envMapIntensity).toBeLessThanOrEqual(0.4);
+    expect(mockState.woodMaterial?.envMapIntensity).toBeLessThanOrEqual(0.45);
     expect(mockState.woodMaterial?.polygonOffset).toBe(true);
 
     // True metallic hardware with metalnessMap keeps its metalness
@@ -583,18 +692,19 @@ describe('<ModelViewer3D />', () => {
     // SketchUp edge outlines attached to meshes
     expect(mockState.edgeOutlineCount).toBe(2);
 
-    // Light backdrop toggle updates scene background cleanly
+    // Dark backdrop toggle updates scene background to legible slate-charcoal
     rerender(
       <div className="h-[600px] w-[800px]">
         <ModelViewer3D
           ref={viewerRef}
           buffer={buffer}
-          backdrop="light"
+          backdrop="dark"
           onFirstInteraction={onFirstInteraction}
+          onGesture={onGesture}
         />
       </div>,
     );
-    expect(mockState.latestSceneBg?.hex).toBe(0xe8eaf0);
+    expect(mockState.latestSceneBg?.hex).toBe(0x263144);
 
     // Imperative resetCamera invokes OrbitControls.update
     const updatesBefore = mockState.controlsUpdateSpy.mock.calls.length;
@@ -607,10 +717,13 @@ describe('<ModelViewer3D />', () => {
     canvas.dispatchEvent(contextEvent);
     expect(contextEvent.defaultPrevented).toBe(true);
 
-    // First interaction fires once
+    // First interaction fires once, and wheel dispatches zoom gesture
     fireEvent.pointerDown(canvas);
     fireEvent.pointerDown(canvas);
     expect(onFirstInteraction).toHaveBeenCalledTimes(1);
+
+    fireEvent.wheel(canvas);
+    expect(onGesture).toHaveBeenCalledWith('zoom');
 
     // Strictly zero download/export or dimension overlays
     expect(container.querySelector('a[download]')).toBeNull();
@@ -639,11 +752,63 @@ describe('<ModelViewer3D />', () => {
     );
   });
 
+  it('configures crisp orbit ergonomics, responsive pan/zoom, cursor-targeted zoom, and close-up near-plane scaling across furniture sizes', async () => {
+    const buffer = new Uint8Array([0x67, 0x6c, 0x54, 0x46, 1, 2, 3, 4]).buffer;
+
+    // 1. Closet-scale model (4 × 2 × 2 m default box)
+    const { unmount } = render(<ModelViewer3D buffer={buffer} />);
+
+    await waitFor(() => {
+      expect(mockState.parseSpy).toHaveBeenCalledTimes(1);
+    });
+
+    const controls = mockState.latestControls!;
+    const camera = mockState.latestCamera!;
+
+    // Responsive, non-heavy orbit & pan/zoom physics
+    expect(controls.enableDamping).toBe(true);
+    expect(controls.dampingFactor).toBeGreaterThanOrEqual(0.12);
+    expect(controls.dampingFactor).toBeLessThanOrEqual(0.18);
+    expect(controls.rotateSpeed).toBeGreaterThanOrEqual(1.0);
+    expect(controls.panSpeed).toBeGreaterThanOrEqual(1.4);
+    expect(controls.zoomSpeed).toBeGreaterThanOrEqual(1.35);
+    expect(controls.screenSpacePanning).toBe(true);
+    expect(controls.zoomToCursor).toBe(true);
+
+    // Polar angle bounds prevent zenith gimbal flip while allowing comfortable low-angle inspection
+    expect(controls.minPolarAngle).toBeGreaterThanOrEqual(0.05);
+    expect(controls.maxPolarAngle).toBeGreaterThan(Math.PI * 0.5);
+
+    // Close-up zoom unlocked without near-plane clipping or z-fighting
+    expect(controls.minDistance).toBeGreaterThanOrEqual(0.05);
+    expect(controls.minDistance).toBeLessThanOrEqual(0.18);
+    expect(camera.near).toBeGreaterThanOrEqual(0.005);
+    expect(camera.near).toBeLessThanOrEqual(controls.minDistance * 0.25);
+    expect(camera.far / camera.near).toBeLessThanOrEqual(10_000);
+    expect(mockState.updateProjectionMatrixSpy).toHaveBeenCalled();
+
+    unmount();
+
+    // 2. Small nightstand model (0.5 × 0.55 × 0.45 m) scales minDistance down to ~5 cm
+    mockState.reset();
+    mockState.boxBounds = { min: [0, 0, 0], max: [0.5, 0.55, 0.45] };
+
+    const { unmount: unmountSmall } = render(<ModelViewer3D buffer={buffer} />);
+    await waitFor(() => {
+      expect(mockState.parseSpy).toHaveBeenCalledTimes(1);
+    });
+
+    expect(mockState.latestControls!.minDistance).toBeCloseTo(0.05, 2);
+    expect(mockState.latestCamera!.near).toBeLessThanOrEqual(0.01);
+    expect(mockState.latestCamera!.far / mockState.latestCamera!.near).toBeLessThanOrEqual(10_000);
+    unmountSmall();
+  });
+
   it('recovers gracefully when WebGL context is lost and restored or reloaded', async () => {
     const user = userEvent.setup();
     const buffer = new Uint8Array([0x67, 0x6c, 0x54, 0x46]).buffer;
 
-    render(<ModelViewer3D buffer={buffer} backdrop="dark" />);
+    render(<ModelViewer3D buffer={buffer} />);
 
     await waitFor(() => {
       expect(mockState.parseSpy).toHaveBeenCalledTimes(1);
@@ -663,5 +828,173 @@ describe('<ModelViewer3D />', () => {
     await waitFor(() => {
       expect(mockState.parseSpy).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it('switches touch mode between rotate/pan, disables pan during 2-finger pinch until window release/blur, and zooms within bounds', async () => {
+    const buffer = new Uint8Array([0x67, 0x6c, 0x54, 0x46, 1, 2, 3, 4]).buffer;
+    const viewerRef = createRef<ModelViewer3DHandle>();
+
+    const { rerender } = render(
+      <ModelViewer3D ref={viewerRef} buffer={buffer} touchNavMode="rotate" />,
+    );
+
+    await waitFor(() => {
+      expect(mockState.parseSpy).toHaveBeenCalledTimes(1);
+    });
+
+    const controls = mockState.latestControls!;
+    const canvas = mockState.latestCanvas!;
+    expect(controls.touches.ONE).toBe(0); // TOUCH.ROTATE
+    expect(controls.screenSpacePanning).toBe(true);
+
+    // Switching to pan updates controls.touches.ONE to TOUCH.PAN
+    rerender(<ModelViewer3D ref={viewerRef} buffer={buffer} touchNavMode="pan" />);
+    expect(controls.touches.ONE).toBe(1); // TOUCH.PAN
+
+    // 2-finger pinch disables enablePan (pure pinch zoom with zero pan drift)
+    act(() => {
+      canvas.dispatchEvent(
+        new MouseEvent('pointerdown', { bubbles: true, clientX: 100, clientY: 100 }),
+      );
+      Object.assign(canvas, {});
+    });
+    // Dispatch PointerEvent-compatible events with pointerId & pointerType
+    const makeTouchPointer = (type: string, pointerId: number, x: number, y: number) =>
+      Object.assign(new Event(type, { bubbles: true }), {
+        pointerId,
+        pointerType: 'touch',
+        button: 0,
+        clientX: x,
+        clientY: y,
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey: false,
+      });
+
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+      canvas.dispatchEvent(makeTouchPointer('pointerdown', 10, 100, 100));
+      canvas.dispatchEvent(makeTouchPointer('pointerdown', 11, 160, 100));
+    });
+    expect(controls.enablePan).toBe(false);
+
+    // Lifting 1 finger keeps pan suppressed until second finger lifts on window
+    act(() => {
+      window.dispatchEvent(makeTouchPointer('pointerup', 11, 160, 100));
+    });
+    expect(controls.enablePan).toBe(false);
+
+    act(() => {
+      window.dispatchEvent(makeTouchPointer('pointerup', 10, 100, 100));
+    });
+    expect(controls.enablePan).toBe(true);
+
+    // Window blur cleans leaked pointers and restores enablePan
+    act(() => {
+      canvas.dispatchEvent(makeTouchPointer('pointerdown', 12, 100, 100));
+      canvas.dispatchEvent(makeTouchPointer('pointerdown', 13, 160, 100));
+    });
+    expect(controls.enablePan).toBe(false);
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+    });
+    expect(controls.enablePan).toBe(true);
+
+    // Imperative zoomIn / zoomOut alters distance cleanly within [minDistance, maxDistance]
+    const distFromTarget = () => {
+      const p = mockState.latestCameraPos;
+      const t = mockState.latestControlsTarget;
+      return Math.hypot(p.x - t.x, p.y - t.y, p.z - t.z);
+    };
+    const initialDist = distFromTarget();
+    viewerRef.current?.zoomIn();
+    const closerDist = distFromTarget();
+    expect(closerDist).toBeLessThan(initialDist);
+    expect(closerDist).toBeGreaterThanOrEqual(controls.minDistance - 1e-6);
+
+    for (let i = 0; i < 40; i += 1) {
+      viewerRef.current?.zoomOut();
+    }
+    const maxClampedDist = distFromTarget();
+    expect(maxClampedDist).toBeLessThanOrEqual(controls.maxDistance + 1e-6);
+    expect(maxClampedDist).toBeGreaterThan(closerDist);
+  });
+
+  it('uses static shadow maps, demand-driven rendering that idles when stationary, and emits onInteractionChange', async () => {
+    const rafQueue: Array<{ id: number; cb: FrameRequestCallback }> = [];
+    let nextRafId = 1;
+    globalThis.requestAnimationFrame = (cb: FrameRequestCallback) => {
+      const id = nextRafId;
+      nextRafId += 1;
+      rafQueue.push({ id, cb });
+      return id;
+    };
+
+    const flushRaf = (limit = 10) => {
+      let ran = 0;
+      while (rafQueue.length > 0 && ran < limit) {
+        const next = rafQueue.shift()!;
+        next.cb(performance.now());
+        ran += 1;
+      }
+      return ran;
+    };
+
+    const buffer = new Uint8Array([0x67, 0x6c, 0x54, 0x46, 1, 2, 3, 4]).buffer;
+    const onInteractionChange = vi.fn();
+
+    render(<ModelViewer3D buffer={buffer} onInteractionChange={onInteractionChange} />);
+
+    await waitFor(() => {
+      expect(mockState.parseSpy).toHaveBeenCalledTimes(1);
+    });
+
+    // Static shadow map enabled (no per-frame shadow depth pass)
+    expect(mockState.latestRenderer?.shadowMap.autoUpdate).toBe(false);
+
+    // Flush pending frames when stationary: should settle & stop scheduling rAF
+    const framesRan = flushRaf(10);
+    expect(framesRan).toBeGreaterThan(0);
+    expect(framesRan).toBeLessThan(10);
+    expect(rafQueue).toHaveLength(0);
+    const rendersAtIdle = mockState.renderSpy.mock.calls.length;
+
+    // Interacting wakes rendering & emits onInteractionChange(true) -> (false)
+    const canvas = mockState.latestCanvas!;
+    act(() => {
+      canvas.dispatchEvent(
+        Object.assign(new Event('pointerdown', { bubbles: true }), {
+          pointerId: 1,
+          pointerType: 'touch',
+          button: 0,
+          clientX: 100,
+          clientY: 100,
+          ctrlKey: false,
+          metaKey: false,
+          shiftKey: false,
+        }),
+      );
+    });
+    expect(onInteractionChange).toHaveBeenLastCalledWith(true);
+    expect(rafQueue.length).toBeGreaterThan(0);
+
+    flushRaf(2);
+    expect(mockState.renderSpy.mock.calls.length).toBeGreaterThan(rendersAtIdle);
+
+    act(() => {
+      window.dispatchEvent(
+        Object.assign(new Event('pointerup', { bubbles: true }), {
+          pointerId: 1,
+          pointerType: 'touch',
+          button: 0,
+          clientX: 100,
+          clientY: 100,
+          ctrlKey: false,
+          metaKey: false,
+          shiftKey: false,
+        }),
+      );
+    });
+    expect(onInteractionChange).toHaveBeenLastCalledWith(false);
   });
 });

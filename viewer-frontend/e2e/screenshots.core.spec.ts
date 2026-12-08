@@ -35,7 +35,11 @@ async function createSampleQuote(page: Page): Promise<string> {
     timeout: 15_000,
   });
   await page.getByRole('button', { name: /Nuevo presupuesto/i }).first().click();
-  await page.getByLabel(/^Cliente$/i).fill('Elena Vargas');
+  await page.getByRole('button', { name: /\+ Nuevo cliente/i }).click();
+  await page.getByLabel(/Nombre del nuevo cliente/i).fill('Elena Vargas');
+  await page.getByLabel(/Teléfono \(WhatsApp\)/i).fill('+58 414-555-0142');
+  await page.getByRole('button', { name: 'Guardar cliente' }).click();
+
   await page.getByLabel(/Título del proyecto/i).fill('Clóset Modular en Madera Oscura');
   await page
     .getByLabel(/Notas para el cliente/i)
@@ -100,6 +104,27 @@ test('captures and verifies admin quotes, clients, and active 3D viewer', async 
   await expect(page.locator('canvas')).toBeVisible({ timeout: 25_000 });
   await expect(page.getByText('Preparando escena 3D')).toBeHidden({ timeout: 25_000 });
 
+  await expect(page.getByRole('heading', { name: /Hola, Elena\./i })).toBeVisible({
+    timeout: 15_000,
+  });
+  await waitForSettledRender(page);
+  await captureIfRequested(page, `${testInfo.project.name}-viewer-tutorial-welcome.png`);
+
+  await page.getByRole('button', { name: 'Comenzar guía' }).click();
+  await expect(page.getByText('Paso 1 de 3')).toBeVisible({ timeout: 15_000 });
+  await waitForSettledRender(page);
+  await captureIfRequested(page, `${testInfo.project.name}-viewer-tutorial-step.png`);
+
+  if (testInfo.project.name === 'mobile') {
+    await page.getByRole('button', { name: 'Siguiente' }).click();
+    await expect(page.getByText('Paso 2 de 3')).toBeVisible({ timeout: 15_000 });
+    await waitForSettledRender(page);
+    await captureIfRequested(page, `${testInfo.project.name}-viewer-tutorial-pan.png`);
+  }
+
+  await page.getByRole('button', { name: 'Cerrar guía' }).click();
+  await expect(page.getByTestId('viewer-tutorial')).toBeHidden();
+
   if (testInfo.project.name === 'mobile') {
     await expect(
       page.getByRole('button', { name: /Clóset Modular en Madera Oscura/i }),
@@ -114,9 +139,9 @@ test('captures and verifies admin quotes, clients, and active 3D viewer', async 
   await captureIfRequested(page, `${testInfo.project.name}-viewer-active.png`);
 
   if (process.env.CAPTURE_SCREENSHOTS === '1' && testInfo.project.name === 'desktop') {
-    await page.getByRole('button', { name: /Cambiar a estudio claro/i }).click();
+    await page.getByRole('button', { name: /Cambiar a estudio oscuro/i }).click();
     await waitForSettledRender(page);
-    await captureIfRequested(page, `${testInfo.project.name}-viewer-active-light.png`);
+    await captureIfRequested(page, `${testInfo.project.name}-viewer-active-dark.png`);
   }
 
   expect(pageErrors).toHaveLength(0);

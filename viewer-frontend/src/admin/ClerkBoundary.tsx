@@ -1,12 +1,10 @@
 import { ClerkProvider, SignIn, useAuth } from '@clerk/react';
 import { useMemo, type ReactNode } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
 import { Spinner } from '../components/ui';
 import { ApiProvider } from '../lib/api';
 import { createHttpApiClient } from '../lib/apiClient';
-import { AdminLayout } from './AdminLayout';
-import { ClientsPage } from './ClientsPage';
-import { QuotesPage } from './QuotesPage';
+import { AdminRoutes } from './AdminRoutes';
 
 export interface ClerkBoundaryProps {
   publishableKey: string;
@@ -51,13 +49,7 @@ export default function ClerkBoundary({ publishableKey, mode }: ClerkBoundaryPro
           </div>
         ) : (
           <ProtectedAdminRoute>
-            <Routes>
-              <Route element={<AdminLayout />}>
-                <Route index element={<Navigate to="quotes" replace />} />
-                <Route path="quotes" element={<QuotesPage />} />
-                <Route path="clients" element={<ClientsPage />} />
-              </Route>
-            </Routes>
+            <AdminRoutes />
           </ProtectedAdminRoute>
         )}
       </ClerkApiBridge>

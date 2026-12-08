@@ -15,7 +15,8 @@ export interface StoredClient {
 
 export interface StoredQuote {
   id: string;
-  clientId: string;
+  clientId: string | null;
+  clientName?: string | null;
   title: string;
   quoteRef: string | null;
   notes: string | null;

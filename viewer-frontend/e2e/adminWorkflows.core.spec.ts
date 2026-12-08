@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('admin portal workflows E2E', () => {
-  test('manages clients, creates quote with inline client & live 3D preview, and runs full quote lifecycle', async ({
+  test('manages clients, creates registered quote with live 3D preview, runs full quote lifecycle, deletes rejected quote, and cleans up client', async ({
     page,
   }) => {
     test.slow();
@@ -68,7 +68,7 @@ test.describe('admin portal workflows E2E', () => {
 
     await quoteDialog.getByRole('button', { name: 'Cerrar diálogo' }).click();
 
-    // 4. Verify client history & delete protection on /admin/clients
+    // 4. Verify client history & delete protection while rejected quote still exists
     await page.goto('/admin/clients');
     const carlosRow = page.locator('article', { hasText: 'Carlos Méndez' });
     await carlosRow.getByRole('button', { name: /Historial/i }).click();
@@ -79,6 +79,77 @@ test.describe('admin portal workflows E2E', () => {
     await expect(
       page.getByText(/No se puede eliminar un cliente con presupuestos asociados/i),
     ).toBeVisible();
+
+    // 5. Permanently delete the rejected quote, then delete the client cleanly
+    await page.getByRole('link', { name: 'Presupuestos' }).click();
+    const rejectedRow = page.locator('article', { hasText: 'Cocina Integral en Roble' });
+    await rejectedRow.getByRole('button', { name: /Gestionar/i }).click();
+    const cleanupDialog = page.getByRole('dialog');
+    await cleanupDialog.getByRole('button', { name: /Eliminar presupuesto/i }).click();
+    await cleanupDialog.getByRole('button', { name: /Confirmar eliminación/i }).click();
+    await expect(page.getByText('Cocina Integral en Roble')).toBeHidden();
+
+    await page.getByRole('link', { name: 'Clientes' }).click();
+    const carlosAfterCleanup = page.locator('article', { hasText: 'Carlos Méndez' });
+    await carlosAfterCleanup.getByRole('button', { name: /Eliminar/i }).click();
+    await expect(page.getByText('Carlos Méndez')).toBeHidden();
+
+    expect(pageErrors).toHaveLength(0);
+    expect(consoleErrors).toHaveLength(0);
+  });
+
+  test('creates an unregistered quick quote without adding to clients, then registers the client upon approval', async ({
+    page,
+  }) => {
+    test.slow();
+    const pageErrors: Error[] = [];
+    const consoleErrors: string[] = [];
+
+    page.on('pageerror', (err) => pageErrors.push(err));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        consoleErrors.push(msg.text());
+      }
+    });
+
+    await page.goto('/admin/quotes');
+    await expect(page.getByRole('button', { name: /Nuevo presupuesto/i }).first()).toBeVisible({
+      timeout: 15_000,
+    });
+
+    await page.getByRole('button', { name: /Nuevo presupuesto/i }).first().click();
+    await expect(page.getByText(/No hay clientes registrados/i)).toBeVisible();
+
+    await page.getByLabel(/No registrar cliente/i).check();
+    await page.getByLabel(/Nombre del cliente/i).fill('Ana Morales');
+    await page.getByLabel(/Título del proyecto/i).fill('Escritorio Minimalista');
+    await page.getByRole('button', { name: 'Crear presupuesto' }).click();
+
+    await expect(page.getByText('Escritorio Minimalista')).toBeVisible({ timeout: 20_000 });
+
+    // Confirm /admin/clients is still empty before approval
+    await page.getByRole('link', { name: 'Clientes' }).click();
+    await expect(page.getByRole('heading', { name: 'Aún no hay clientes' })).toBeVisible();
+
+    // Return to /admin/quotes, open detail modal, and register client during approval
+    await page.getByRole('link', { name: 'Presupuestos' }).click();
+    const anaQuoteRow = page.locator('article', { hasText: 'Escritorio Minimalista' });
+    await anaQuoteRow.getByRole('button', { name: /Gestionar/i }).click();
+
+    const quickDialog = page.getByRole('dialog');
+    await expect(quickDialog.getByText('Cliente sin registrar', { exact: true })).toBeVisible();
+
+    await quickDialog.getByRole('button', { name: /Aprobar presupuesto/i }).click();
+    await expect(quickDialog.getByText(/Registrar cliente para aprobar/i)).toBeVisible();
+    await quickDialog.getByLabel(/Teléfono \(WhatsApp\)/i).fill('+58 412-999-8877');
+    await quickDialog.getByRole('button', { name: /Registrar y aprobar/i }).click();
+    await expect(quickDialog.getByText(/Modelo conservado/i)).toBeVisible();
+    await quickDialog.getByRole('button', { name: 'Cerrar diálogo' }).click();
+
+    // Confirm Ana Morales is now persistently registered in /admin/clients
+    await page.getByRole('link', { name: 'Clientes' }).click();
+    await expect(page.getByText('Ana Morales')).toBeVisible();
+    await expect(page.getByText('+58 412-999-8877')).toBeVisible();
 
     expect(pageErrors).toHaveLength(0);
     expect(consoleErrors).toHaveLength(0);

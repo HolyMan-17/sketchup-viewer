@@ -8,15 +8,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../lib/apiError';
 import type { ApiClient } from '../lib/apiClient';
 import { ApiProvider } from '../lib/api';
+import type { ViewerGesture } from '../components/ModelViewer3D';
 import { bytesToBase64, encryptModel } from '../lib/glbCrypto';
 import { createAppQueryClient } from '../lib/queryClient';
 import { PublicViewerPage } from './PublicViewerPage';
 
 const viewerMock = vi.hoisted(() => ({
   resetCameraSpy: vi.fn(),
+  zoomInSpy: vi.fn(),
+  zoomOutSpy: vi.fn(),
   lastBuffer: null as ArrayBuffer | null,
-  lastBackdrop: 'dark' as 'dark' | 'light',
+  lastBackdrop: 'light' as 'dark' | 'light',
+  lastTouchNavMode: 'rotate' as 'rotate' | 'pan',
   triggerInteraction: null as (() => void) | null,
+  triggerGesture: null as ((gesture: 'rotate' | 'pan' | 'zoom') => void) | null,
 }));
 
 vi.mock('../components/ModelViewer3D', () => ({
@@ -24,17 +29,23 @@ vi.mock('../components/ModelViewer3D', () => ({
     props: {
       buffer: ArrayBuffer;
       backdrop?: 'dark' | 'light';
+      touchNavMode?: 'rotate' | 'pan';
       onFirstInteraction?: () => void;
+      onGesture?: (gesture: ViewerGesture) => void;
       onModelReady?: () => void;
     },
     ref,
   ) {
     viewerMock.lastBuffer = props.buffer;
-    viewerMock.lastBackdrop = props.backdrop ?? 'dark';
+    viewerMock.lastBackdrop = props.backdrop ?? 'light';
+    viewerMock.lastTouchNavMode = props.touchNavMode ?? 'rotate';
     viewerMock.triggerInteraction = props.onFirstInteraction ?? null;
+    viewerMock.triggerGesture = props.onGesture ?? null;
 
     useImperativeHandle(ref, () => ({
       resetCamera: viewerMock.resetCameraSpy,
+      zoomIn: viewerMock.zoomInSpy,
+      zoomOut: viewerMock.zoomOutSpy,
     }));
 
     useEffect(() => {
@@ -44,7 +55,8 @@ vi.mock('../components/ModelViewer3D', () => ({
     return (
       <div
         data-testid="mock-model-viewer"
-        data-backdrop={props.backdrop ?? 'dark'}
+        data-backdrop={props.backdrop ?? 'light'}
+        data-touch-mode={props.touchNavMode ?? 'rotate'}
         data-byte-length={props.buffer.byteLength}
       />
     );
@@ -97,6 +109,7 @@ function createFakeApi(overrides: Partial<ApiClient> = {}): ApiClient {
     revokeLink: notImplemented,
     approveQuote: notImplemented,
     rejectQuote: notImplemented,
+    deleteQuote: notImplemented,
     getPublicQuote: notImplemented,
     downloadEncryptedBlob: notImplemented,
     ...overrides,
@@ -128,9 +141,13 @@ describe('<PublicViewerPage />', () => {
 
   beforeEach(() => {
     viewerMock.resetCameraSpy.mockClear();
+    viewerMock.zoomInSpy.mockClear();
+    viewerMock.zoomOutSpy.mockClear();
     viewerMock.lastBuffer = null;
-    viewerMock.lastBackdrop = 'dark';
+    viewerMock.lastBackdrop = 'light';
+    viewerMock.lastTouchNavMode = 'rotate';
     viewerMock.triggerInteraction = null;
+    viewerMock.triggerGesture = null;
     setDesktopViewport(true);
   });
 
@@ -146,7 +163,7 @@ describe('<PublicViewerPage />', () => {
     }
   });
 
-  it('downloads encrypted bytes, decrypts in memory, passes buffer to ModelViewer3D, and handles desktop shortcuts', async () => {
+  it('defaults to white studio backdrop, decrypts in memory, passes buffer to ModelViewer3D, and handles desktop shortcuts', async () => {
     const user = userEvent.setup();
     const rawKey = globalThis.crypto.getRandomValues(new Uint8Array(32));
     const encKeyB64 = bytesToBase64(rawKey);
@@ -178,6 +195,7 @@ describe('<PublicViewerPage />', () => {
 
     const viewer = await screen.findByTestId('mock-model-viewer');
     expect(viewer).toHaveAttribute('data-byte-length', String(plainGlb.byteLength));
+    expect(viewer).toHaveAttribute('data-backdrop', 'light');
     expect(new Uint8Array(viewerMock.lastBuffer!)).toEqual(new Uint8Array(plainGlb));
 
     expect(screen.getByText('Luis Carballo - Carpinteria')).toBeInTheDocument();
@@ -207,9 +225,9 @@ describe('<PublicViewerPage />', () => {
     fireEvent.keyDown(window, { key: 'f' });
     expect(requestFullscreen).toHaveBeenCalledTimes(1);
 
-    // Light/Dark backdrop toggle
-    await user.click(screen.getByRole('button', { name: /Cambiar a estudio claro/i }));
-    expect(screen.getByTestId('mock-model-viewer')).toHaveAttribute('data-backdrop', 'light');
+    // Light -> Dark studio backdrop toggle
+    await user.click(screen.getByRole('button', { name: /Cambiar a estudio oscuro/i }));
+    expect(screen.getByTestId('mock-model-viewer')).toHaveAttribute('data-backdrop', 'dark');
 
     // Strictly zero download/export or dimensions UI
     expect(
@@ -221,7 +239,7 @@ describe('<PublicViewerPage />', () => {
     expect(screen.queryByText(/\b(dimensiones?|medidas?|dimensions?)\b/i)).not.toBeInTheDocument();
   });
 
-  it('starts Project Info collapsed on mobile, dismisses gesture hint on interaction, and hides unsupported fullscreen', async () => {
+  it('starts Project Info collapsed on mobile, keeps interactive tutorial until dismissed/completed, and hides unsupported fullscreen', async () => {
     const user = userEvent.setup();
     setDesktopViewport(false);
     Object.defineProperty(document, 'fullscreenEnabled', { value: false, configurable: true });
@@ -252,12 +270,66 @@ describe('<PublicViewerPage />', () => {
     expect(screen.queryByText('Oculto hasta tocar en móvil.')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /pantalla completa/i })).not.toBeInTheDocument();
 
-    // Gesture hint visible until first interaction
-    expect(screen.getByText(/Arrastra para rotar/i)).toBeInTheDocument();
+    // Welcome dialog visible; passive interaction no longer hides tutorial
+    expect(screen.getByRole('heading', { name: /Hola, Elena\./i })).toBeInTheDocument();
     act(() => {
       viewerMock.triggerInteraction?.();
     });
-    expect(screen.queryByText(/Arrastra para rotar/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Hola, Elena\./i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Comenzar guía' }));
+    expect(screen.getByText('Paso 1 de 3')).toBeInTheDocument();
+
+    // Mobile touch mode pill + zoom buttons render with >= 44px touch classes
+    const rotateToggle = screen.getByRole('button', { name: 'Girar' });
+    const panToggle = screen.getByRole('button', { name: 'Mover' });
+    const zoomInBtn = screen.getByRole('button', { name: 'Acercar' });
+    const zoomOutBtn = screen.getByRole('button', { name: 'Alejar' });
+    expect(rotateToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(panToggle).toHaveAttribute('aria-pressed', 'false');
+    expect(rotateToggle.className).toMatch(/\bmin-h-11\b/);
+    expect(panToggle.className).toMatch(/\bmin-h-11\b/);
+    expect(zoomInBtn.className).toMatch(/\bsize-11\b/);
+    expect(zoomOutBtn.className).toMatch(/\bsize-11\b/);
+
+    act(() => {
+      viewerMock.triggerGesture?.('rotate');
+    });
+    expect(screen.getByText(/¡Muy bien!/i)).toBeInTheDocument();
+
+    // Advance to Step 2 (Mover), switch to Mover mode, and complete pan gesture
+    await user.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect(screen.getByText('Paso 2 de 3')).toBeInTheDocument();
+    await user.click(panToggle);
+    expect(panToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('mock-model-viewer')).toHaveAttribute('data-touch-mode', 'pan');
+    act(() => {
+      viewerMock.triggerGesture?.('pan');
+    });
+    expect(screen.getByText(/¡Muy bien!/i)).toBeInTheDocument();
+
+    // Advance to Step 3 (Zoom), tap Acercar (+) -> zoomIn called + Step 3 succeeds
+    await user.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect(screen.getByText('Paso 3 de 3')).toBeInTheDocument();
+    expect(screen.getByTestId('mock-model-viewer')).toHaveAttribute('data-touch-mode', 'rotate');
+    await user.click(zoomInBtn);
+    expect(viewerMock.zoomInSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/¡Muy bien!/i)).toBeInTheDocument();
+
+    await user.click(zoomOutBtn);
+    expect(viewerMock.zoomOutSpy).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Cerrar guía' }));
+    expect(screen.queryByTestId('viewer-tutorial')).not.toBeInTheDocument();
+
+    // Reopening tutorial via ? resets touch mode back to 'Girar' for Paso 1
+    await user.click(panToggle);
+    expect(panToggle).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'Mostrar guía de navegación' }));
+    expect(screen.getByText('Paso 1 de 3')).toBeInTheDocument();
+    expect(rotateToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('mock-model-viewer')).toHaveAttribute('data-touch-mode', 'rotate');
+    await user.click(screen.getByRole('button', { name: 'Cerrar guía' }));
 
     // Tap info pill to expand notes
     await user.click(screen.getByRole('button', { name: /Clóset Modular en Madera Oscura/i }));

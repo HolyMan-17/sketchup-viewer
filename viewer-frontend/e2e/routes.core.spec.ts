@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('routes and security invariants', () => {
-  test('/admin/quotes starts empty, creates a simple quote with CLOSETS.glb, persists across reload, and /v/:token renders cleanly', async ({
+  test('/admin/quotes starts empty, creates a quick unregistered quote with CLOSETS.glb, persists across reload, and /v/:token renders cleanly', async ({
     page,
   }) => {
     test.slow();
@@ -17,7 +17,8 @@ test.describe('routes and security invariants', () => {
     });
 
     await page.getByRole('button', { name: /Nuevo presupuesto/i }).first().click();
-    await page.getByLabel(/^Cliente$/i).fill('Elena Vargas');
+    await page.getByLabel(/No registrar cliente/i).check();
+    await page.getByLabel(/Nombre del cliente/i).fill('Elena Vargas');
     await page.getByLabel(/Título del proyecto/i).fill('Clóset Modular en Madera Oscura');
     await page
       .getByLabel(/Notas para el cliente/i)

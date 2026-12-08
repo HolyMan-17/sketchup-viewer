@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { UserPlus } from 'lucide-react';
 import type { ClientSummary, QuoteSummary } from '@sketchup-viewer/shared';
 import { Button, Label, Panel, TextArea, TextInput } from '../components/ui';
@@ -147,15 +147,121 @@ function InlineNewClientBox({
   );
 }
 
+function ClientPickerField({
+  clients,
+  skipRegister,
+  selectedClientId,
+  unregisteredName,
+  disabled,
+  onToggleSkipRegister,
+  onSelectClientId,
+  onChangeUnregisteredName,
+  onOpenNewClient,
+}: {
+  clients: ClientSummary[];
+  skipRegister: boolean;
+  selectedClientId: string;
+  unregisteredName: string;
+  disabled: boolean;
+  onToggleSkipRegister: (skip: boolean) => void;
+  onSelectClientId: (id: string) => void;
+  onChangeUnregisteredName: (name: string) => void;
+  onOpenNewClient: () => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Label htmlFor={skipRegister ? 'quote-client-name' : 'quote-client'} tone="light">
+          {skipRegister ? 'Nombre del cliente' : 'Cliente'}
+        </Label>
+
+        <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-ink-800 select-none">
+          <input
+            type="checkbox"
+            checked={skipRegister}
+            disabled={disabled}
+            onChange={(e) => onToggleSkipRegister(e.target.checked)}
+            className="size-3.5 accent-ink-950 cursor-pointer"
+          />
+          <span>No registrar cliente</span>
+        </label>
+      </div>
+
+      {skipRegister ? (
+        <div className="space-y-1">
+          <TextInput
+            id="quote-client-name"
+            tone="light"
+            required
+            value={unregisteredName}
+            onChange={(e) => onChangeUnregisteredName(e.target.value)}
+            placeholder="Ej. María González"
+            disabled={disabled}
+          />
+          <p className="text-[11px] text-ink-700">
+            Solo se mostrará en el visor 3D. Si apruebas el presupuesto, podrás registrar sus datos completos.
+          </p>
+        </div>
+      ) : clients.length === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-ink-900/20 bg-fog-200/40 px-3 py-2">
+          <span className="text-xs text-ink-700">No hay clientes registrados.</span>
+          <Button
+            type="button"
+            tone="light"
+            variant="secondary"
+            size="sm"
+            disabled={disabled}
+            onClick={onOpenNewClient}
+          >
+            <UserPlus className="size-3.5" aria-hidden="true" />
+            <span>+ Nuevo cliente</span>
+          </Button>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2">
+          <select
+            id="quote-client"
+            value={selectedClientId}
+            onChange={(e) => onSelectClientId(e.target.value)}
+            disabled={disabled}
+            className="w-full rounded-md border border-ink-900/15 bg-paper px-3 py-2 text-sm text-ink-950 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700"
+          >
+            <option value="">Selecciona un cliente...</option>
+            {clients.map((client) => (
+              <option key={client.id} value={client.id}>
+                {client.name}
+                {client.phone ? ` · ${client.phone}` : ''}
+              </option>
+            ))}
+          </select>
+          <Button
+            type="button"
+            tone="light"
+            variant="secondary"
+            size="sm"
+            disabled={disabled}
+            onClick={onOpenNewClient}
+            className="shrink-0"
+          >
+            <UserPlus className="size-3.5" aria-hidden="true" />
+            <span>+ Nuevo cliente</span>
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Formulario completo para crear un presupuesto 3D cifrado desde el taller. */
 export function CreateQuoteForm({ clients, onCreated, onCancel }: CreateQuoteFormProps) {
   const createQuote = useCreateQuote();
-  const datalistId = useId();
   const submittingRef = useRef(false);
-  const selectedClientIdRef = useRef<string | undefined>(undefined);
 
-  const [clientName, setClientName] = useState('');
+  const [skipRegister, setSkipRegister] = useState(false);
+  const [selectedClientId, setSelectedClientId] = useState('');
+  const [unregisteredName, setUnregisteredName] = useState('');
   const [showInlineClient, setShowInlineClient] = useState(false);
+
   const [title, setTitle] = useState('');
   const [quoteRef, setQuoteRef] = useState('');
   const [notes, setNotes] = useState('');
@@ -169,23 +275,22 @@ export function CreateQuoteForm({ clients, onCreated, onCancel }: CreateQuoteFor
 
   const isSubmitting = isPreparingModel || createQuote.isPending;
 
-  function handleClientInputChange(value: string) {
-    setClientName(value);
-    const matched = clients.find(
-      (c) => c.name.trim().toLowerCase() === value.trim().toLowerCase(),
-    );
-    selectedClientIdRef.current = matched?.id;
-  }
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submittingRef.current || isSubmitting) {
       return;
     }
-    if (!clientName.trim()) {
-      setError('Ingresa el nombre del cliente.');
+
+    if (skipRegister) {
+      if (!unregisteredName.trim()) {
+        setError('Ingresa el nombre del cliente.');
+        return;
+      }
+    } else if (!selectedClientId) {
+      setError('Selecciona un cliente registrado o crea uno nuevo.');
       return;
     }
+
     if (!title.trim()) {
       setError('Ingresa el título del proyecto.');
       return;
@@ -210,8 +315,8 @@ export function CreateQuoteForm({ clients, onCreated, onCancel }: CreateQuoteFor
       setIsPreparingModel(false);
 
       const created = await createQuote.mutateAsync({
-        clientId: selectedClientIdRef.current,
-        clientName,
+        clientId: skipRegister ? null : selectedClientId,
+        clientName: skipRegister ? unregisteredName.trim() : null,
         title,
         quoteRef: quoteRef.trim() || null,
         notes: notes.trim() || null,
@@ -235,45 +340,39 @@ export function CreateQuoteForm({ clients, onCreated, onCancel }: CreateQuoteFor
         <div className="border-b border-ink-900/10 pb-3">
           <h2 className="font-display text-2xl tracking-tight text-ink-950">Nuevo presupuesto</h2>
           <p className="text-xs text-ink-700">
-            Completa los datos esenciales y previsualiza el modelo 3D antes de cifrarlo.
+            Selecciona o registra un cliente y previsualiza el modelo 3D antes de cifrarlo.
           </p>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="quote-client" tone="light">
-                Cliente
-              </Label>
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={() => setShowInlineClient((open) => !open)}
-                className="inline-flex cursor-pointer items-center gap-1 font-mono text-[11px] font-medium text-ink-800 underline decoration-ink-900/30 underline-offset-4 hover:text-ink-950"
-              >
-                <UserPlus className="size-3" aria-hidden="true" />
-                <span>+ Nuevo cliente</span>
-              </button>
-            </div>
-            <TextInput
-              id="quote-client"
-              tone="light"
-              required
-              list={clients.length > 0 ? datalistId : undefined}
-              value={clientName}
-              onChange={(e) => handleClientInputChange(e.target.value)}
-              placeholder="Ej. María González"
-              disabled={isSubmitting}
-            />
-            {clients.length > 0 ? (
-              <datalist id={datalistId}>
-                {clients.map((client) => (
-                  <option key={client.id} value={client.name} />
-                ))}
-              </datalist>
-            ) : null}
-          </div>
+        <ClientPickerField
+          clients={clients}
+          skipRegister={skipRegister}
+          selectedClientId={selectedClientId}
+          unregisteredName={unregisteredName}
+          disabled={isSubmitting}
+          onToggleSkipRegister={(skip) => {
+            setSkipRegister(skip);
+            if (skip) {
+              setShowInlineClient(false);
+            }
+          }}
+          onSelectClientId={setSelectedClientId}
+          onChangeUnregisteredName={setUnregisteredName}
+          onOpenNewClient={() => setShowInlineClient((open) => !open)}
+        />
 
+        {showInlineClient && !skipRegister ? (
+          <InlineNewClientBox
+            disabled={isSubmitting}
+            onCreated={(created) => {
+              setSelectedClientId(created.id);
+              setShowInlineClient(false);
+            }}
+            onClose={() => setShowInlineClient(false)}
+          />
+        ) : null}
+
+        <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="quote-title" tone="light">
               Título del proyecto
@@ -288,21 +387,7 @@ export function CreateQuoteForm({ clients, onCreated, onCancel }: CreateQuoteFor
               disabled={isSubmitting}
             />
           </div>
-        </div>
 
-        {showInlineClient ? (
-          <InlineNewClientBox
-            disabled={isSubmitting}
-            onCreated={(created) => {
-              selectedClientIdRef.current = created.id;
-              setClientName(created.name);
-              setShowInlineClient(false);
-            }}
-            onClose={() => setShowInlineClient(false)}
-          />
-        ) : null}
-
-        <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="quote-ref" tone="light">
               Referencia (opcional)
@@ -316,61 +401,62 @@ export function CreateQuoteForm({ clients, onCreated, onCancel }: CreateQuoteFor
               disabled={isSubmitting}
             />
           </div>
+        </div>
 
-          <div className="space-y-1.5">
-            <Label tone="light">Vigencia del enlace</Label>
-            <div
-              role="group"
-              aria-label="Vigencia del enlace"
-              className="flex flex-wrap rounded-md border border-ink-900/12 bg-fog-200/50 p-0.5"
+        <div className="space-y-1.5">
+          <Label tone="light">Vigencia del enlace</Label>
+          <div
+            role="group"
+            aria-label="Vigencia del enlace"
+            className="flex flex-wrap rounded-md border border-ink-900/12 bg-fog-200/50 p-0.5 sm:inline-flex"
+          >
+            {EXPIRY_OPTIONS.map((option) => {
+              const active = expiryMode === 'preset' && expiresInHours === option.hours;
+              return (
+                <button
+                  key={option.hours}
+                  type="button"
+                  aria-pressed={active}
+                  disabled={isSubmitting}
+                  onClick={() => {
+                    setExpiryMode('preset');
+                    setExpiresInHours(option.hours);
+                  }}
+                  className={cx(
+                    'min-h-9 flex-1 rounded px-3 text-xs font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700 sm:flex-initial',
+                    active ? 'bg-ink-950 text-fog-100' : 'text-ink-700 hover:text-ink-950',
+                  )}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              aria-pressed={expiryMode === 'custom'}
+              disabled={isSubmitting}
+              onClick={() => setExpiryMode('custom')}
+              className={cx(
+                'min-h-9 flex-1 rounded px-3 text-xs font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700 sm:flex-initial',
+                expiryMode === 'custom'
+                  ? 'bg-ink-950 text-fog-100'
+                  : 'text-ink-700 hover:text-ink-950',
+              )}
             >
-              {EXPIRY_OPTIONS.map((option) => {
-                const active = expiryMode === 'preset' && expiresInHours === option.hours;
-                return (
-                  <button
-                    key={option.hours}
-                    type="button"
-                    aria-pressed={active}
-                    disabled={isSubmitting}
-                    onClick={() => {
-                      setExpiryMode('preset');
-                      setExpiresInHours(option.hours);
-                    }}
-                    className={cx(
-                      'min-h-9 flex-1 rounded px-2.5 text-xs font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700',
-                      active ? 'bg-ink-950 text-fog-100' : 'text-ink-700 hover:text-ink-950',
-                    )}
-                  >
-                    {option.label}
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                aria-pressed={expiryMode === 'custom'}
-                disabled={isSubmitting}
-                onClick={() => setExpiryMode('custom')}
-                className={cx(
-                  'min-h-9 flex-1 rounded px-2.5 text-xs font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700',
-                  expiryMode === 'custom'
-                    ? 'bg-ink-950 text-fog-100'
-                    : 'text-ink-700 hover:text-ink-950',
-                )}
-              >
-                Fecha
-              </button>
-            </div>
-            {expiryMode === 'custom' ? (
-              <TextInput
-                aria-label="Fecha y hora de vencimiento"
-                tone="light"
-                type="datetime-local"
-                value={customExpiry}
-                onChange={(e) => setCustomExpiry(e.target.value)}
-                disabled={isSubmitting}
-              />
-            ) : null}
+              Fecha
+            </button>
           </div>
+          {expiryMode === 'custom' ? (
+            <TextInput
+              aria-label="Fecha y hora de vencimiento"
+              tone="light"
+              type="datetime-local"
+              value={customExpiry}
+              onChange={(e) => setCustomExpiry(e.target.value)}
+              disabled={isSubmitting}
+              className="sm:max-w-xs"
+            />
+          ) : null}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">

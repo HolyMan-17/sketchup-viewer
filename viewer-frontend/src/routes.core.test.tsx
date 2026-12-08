@@ -101,7 +101,7 @@ describe('application routes and Clerk isolation', () => {
     expect(clerkSpy).not.toHaveBeenCalled();
   });
 
-  it('starts /admin/quotes empty, creates a simple quote with client & .glb, filters, and updates /admin/clients', async () => {
+  it('starts /admin/quotes empty, registers a client inline, creates a quote with .glb, filters, and updates /admin/clients', async () => {
     const user = userEvent.setup();
     const apiClient = createMockApiClient({
       storage: createMemoryStorage(),
@@ -114,7 +114,10 @@ describe('application routes and Clerk isolation', () => {
     expect(await screen.findByRole('heading', { name: 'Aún no hay presupuestos' })).toBeInTheDocument();
 
     await user.click(screen.getAllByRole('button', { name: /Nuevo presupuesto/i })[0]!);
-    await user.type(screen.getByLabelText(/^Cliente$/i), 'Elena Vargas');
+    await user.click(screen.getByRole('button', { name: /\+ Nuevo cliente/i }));
+    await user.type(screen.getByLabelText(/Nombre del nuevo cliente/i), 'Elena Vargas');
+    await user.click(screen.getByRole('button', { name: 'Guardar cliente' }));
+
     await user.type(screen.getByLabelText(/Título del proyecto/i), 'Clóset Modular en Madera Oscura');
     await user.type(screen.getByLabelText(/Notas para el cliente/i), 'Acabado mate oscuro');
     await user.upload(screen.getByLabelText(/Modelo 3D/i), makeFakeGlbFile());
@@ -171,6 +174,7 @@ describe('application routes and Clerk isolation', () => {
     await apiClient.uploadEncryptedBlob(init.uploadUrl, new ArrayBuffer(64));
     const quote = await apiClient.createQuote({
       clientId: client.id,
+      clientName: null,
       title: 'Clóset Modular en Madera Oscura',
       quoteRef: null,
       notes: 'Con tiradores cepillados',

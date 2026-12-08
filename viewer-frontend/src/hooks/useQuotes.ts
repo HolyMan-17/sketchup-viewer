@@ -1,4 +1,4 @@
-import type { UpdateQuoteInput } from '@sketchup-viewer/shared';
+import type { ApproveQuoteInput, UpdateQuoteInput } from '@sketchup-viewer/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { encryptModel } from '../lib/glbCrypto';
 import { useApi } from './useApi';
@@ -12,8 +12,8 @@ export function useQuotes() {
 }
 
 export interface CreateAdminQuoteInput {
-  clientId?: string;
-  clientName: string;
+  clientId: string | null;
+  clientName?: string | null;
   title: string;
   quoteRef?: string | null;
   notes: string | null;
@@ -24,8 +24,8 @@ export interface CreateAdminQuoteInput {
 }
 
 /**
- * Resuelve o crea el cliente, cifra el modelo .glb en memoria, sube los bytes cifrados
- * directamente al almacenamiento y registra el presupuesto en un solo paso.
+ * Cifra el modelo .glb en memoria, sube los bytes cifrados directamente al almacenamiento
+ * y registra el presupuesto (asociado a un cliente registrado o como presupuesto rápido sin registro).
  */
 export function useCreateQuote() {
   const api = useApi();
@@ -33,27 +33,11 @@ export function useCreateQuote() {
 
   return useMutation({
     mutationFn: async (input: CreateAdminQuoteInput) => {
-      const trimmedClientName = input.clientName.trim();
       const trimmedTitle = input.title.trim();
       const trimmedQuoteRef = input.quoteRef?.trim() || null;
       const trimmedNotes = input.notes?.trim() || null;
       const trimmedInternalNotes = input.internalNotes?.trim() || null;
-
-      let clientId = input.clientId;
-      if (!clientId) {
-        const clients = await api.listClients();
-        const matched = clients.find(
-          (c) => c.name.trim().toLowerCase() === trimmedClientName.toLowerCase(),
-        );
-        const client =
-          matched ??
-          (await api.createClient({
-            name: trimmedClientName,
-            phone: null,
-            notes: null,
-          }));
-        clientId = client.id;
-      }
+      const unregisteredName = input.clientId ? null : input.clientName?.trim() || null;
 
       const init = await api.initUpload(input.modelBuffer.byteLength);
       const encrypted = await encryptModel(input.modelBuffer, init.encKeyB64);
@@ -63,7 +47,8 @@ export function useCreateQuote() {
         input.expiresAt ?? Date.now() + (input.expiresInHours ?? 48) * 60 * 60 * 1000;
 
       return api.createQuote({
-        clientId,
+        clientId: input.clientId,
+        clientName: unregisteredName,
         title: trimmedTitle,
         quoteRef: trimmedQuoteRef,
         notes: trimmedNotes,
@@ -89,7 +74,10 @@ export function useUpdateQuote() {
     mutationFn: ({ id, input }: { id: string; input: UpdateQuoteInput }) =>
       api.updateQuote(id, input),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['quotes'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['quotes'] }),
+        queryClient.invalidateQueries({ queryKey: ['clients'] }),
+      ]);
     },
   });
 }
@@ -106,7 +94,10 @@ export function useReplaceModel() {
       return api.replaceModel(id, { r2Key: init.r2Key });
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['quotes'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['quotes'] }),
+        queryClient.invalidateQueries({ queryKey: ['clients'] }),
+      ]);
     },
   });
 }
@@ -119,7 +110,10 @@ export function useExtendLink() {
     mutationFn: ({ id, expiresAt }: { id: string; expiresAt: number }) =>
       api.extendLink(id, { expiresAt }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['quotes'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['quotes'] }),
+        queryClient.invalidateQueries({ queryKey: ['clients'] }),
+      ]);
     },
   });
 }
@@ -131,7 +125,10 @@ export function useRevokeLink() {
   return useMutation({
     mutationFn: (id: string) => api.revokeLink(id),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['quotes'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['quotes'] }),
+        queryClient.invalidateQueries({ queryKey: ['clients'] }),
+      ]);
     },
   });
 }
@@ -141,9 +138,13 @@ export function useApproveQuote() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (id: string) => api.approveQuote(id),
+    mutationFn: ({ id, input }: { id: string; input?: ApproveQuoteInput }) =>
+      api.approveQuote(id, input),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['quotes'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['quotes'] }),
+        queryClient.invalidateQueries({ queryKey: ['clients'] }),
+      ]);
     },
   });
 }
@@ -154,6 +155,21 @@ export function useRejectQuote() {
 
   return useMutation({
     mutationFn: (id: string) => api.rejectQuote(id),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['quotes'] }),
+        queryClient.invalidateQueries({ queryKey: ['clients'] }),
+      ]);
+    },
+  });
+}
+
+export function useDeleteQuote() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => api.deleteQuote(id),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['quotes'] }),

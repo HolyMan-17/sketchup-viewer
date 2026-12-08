@@ -14,7 +14,8 @@ test.describe('public 3D viewer E2E', () => {
     });
 
     await page.getByRole('button', { name: /Nuevo presupuesto/i }).first().click();
-    await page.getByLabel(/^Cliente$/i).fill('Elena Vargas');
+    await page.getByLabel(/No registrar cliente/i).check();
+    await page.getByLabel(/Nombre del cliente/i).fill('Elena Vargas');
     await page.getByLabel(/Título del proyecto/i).fill('Clóset Modular en Madera Oscura');
     await page.getByLabel(/Notas para el cliente/i).fill(NOTES_TEXT);
     await page.getByRole('button', { name: 'Crear presupuesto' }).click();
@@ -51,16 +52,100 @@ test.describe('public 3D viewer E2E', () => {
     expect(box!.width).toBeGreaterThan(200);
     expect(box!.height).toBeGreaterThan(200);
 
-    // Verify viewport-adapted animated tutorial appears, meets 44x44px close target, and can be dismissed & re-opened
+    // Verify interactive welcome dialog -> hands-on tutorial -> close & re-open via ?
     const tutorial = page.getByTestId('viewer-tutorial');
     await expect(tutorial).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Hola, Elena\./i })).toBeVisible();
+    await page.getByRole('button', { name: 'Comenzar guía' }).click();
+
+    await expect(page.getByText('Paso 1 de 3')).toBeVisible();
     if (testInfo.project.name === 'mobile') {
       await expect(tutorial).toHaveAttribute('data-tutorial-mode', 'mobile');
       await expect(page.getByTestId('tutorial-mobile-touch')).toBeVisible();
+
+      // Verify mobile Girar / Mover mode toggle & + / - zoom buttons live in bottom dock (>= 44x44px, unobstructed center)
+      const modeGroup = page.getByRole('group', { name: 'Modo de navegación táctil' });
+      const zoomGroup = page.getByRole('group', { name: 'Controles de zoom' });
+      await expect(modeGroup).toBeVisible();
+      await expect(zoomGroup).toBeVisible();
+      const viewportHeight = page.viewportSize()?.height ?? 844;
+      const zoomGroupBox = await zoomGroup.boundingBox();
+      expect(zoomGroupBox).not.toBeNull();
+      expect(zoomGroupBox!.y).toBeGreaterThan(viewportHeight * 0.65);
+
+      for (const controlBtn of [
+        modeGroup.getByRole('button', { name: 'Girar' }),
+        modeGroup.getByRole('button', { name: 'Mover' }),
+        zoomGroup.getByRole('button', { name: 'Acercar' }),
+        zoomGroup.getByRole('button', { name: 'Alejar' }),
+      ]) {
+        const cBox = await controlBtn.boundingBox();
+        expect(cBox).not.toBeNull();
+        expect(cBox!.width).toBeGreaterThanOrEqual(44);
+        expect(cBox!.height).toBeGreaterThanOrEqual(44);
+      }
+
+      // Advance to Step 2 (Mover), tap Mover toggle, verify aria-pressed, and verify real multi-touch pinch -> 1-finger lift -> move never crashes OrbitControls
+      await page.getByRole('button', { name: 'Siguiente' }).click();
+      await expect(page.getByText('Paso 2 de 3')).toBeVisible({ timeout: 3_000 });
+      const moverBtn = modeGroup.getByRole('button', { name: 'Mover' });
+      await moverBtn.click();
+      await expect(moverBtn).toHaveAttribute('aria-pressed', 'true');
+
+      const cdp = await page.context().newCDPSession(page);
+      const midX = Math.round(box!.x + box!.width / 2);
+      const midY = Math.round(box!.y + box!.height / 2);
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: midX - 40, y: midY, id: 1 }],
+      });
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [
+          { x: midX - 40, y: midY, id: 1 },
+          { x: midX + 40, y: midY, id: 2 },
+        ],
+      });
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [
+          { x: midX - 60, y: midY, id: 1 },
+          { x: midX + 60, y: midY, id: 2 },
+        ],
+      });
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchEnd',
+        touchPoints: [{ x: midX - 60, y: midY, id: 1 }],
+      });
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: midX - 45, y: midY + 15, id: 1 }],
+      });
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchEnd',
+        touchPoints: [],
+      });
+      await cdp.detach();
+
+      await page.getByRole('button', { name: 'Siguiente' }).click();
+      await expect(page.getByText('Paso 3 de 3')).toBeVisible({ timeout: 3_000 });
+      await zoomGroup.getByRole('button', { name: 'Acercar' }).click();
+      await expect(page.getByText(/¡Listo! Ya puedes explorar tu proyecto\./i)).toBeVisible({
+        timeout: 3_000,
+      });
     } else {
       await expect(tutorial).toHaveAttribute('data-tutorial-mode', 'desktop');
       await expect(page.getByTestId('tutorial-desktop-mouse')).toBeVisible();
+      // Perform real left-drag on canvas to advance from Paso 1 -> Paso 2
+      const cx = box!.x + box!.width / 2;
+      const cy = box!.y + box!.height / 2;
+      await page.mouse.move(cx, cy);
+      await page.mouse.down();
+      await page.mouse.move(cx + 120, cy + 10, { steps: 8 });
+      await page.mouse.up();
+      await expect(page.getByText('Paso 2 de 3')).toBeVisible({ timeout: 3_000 });
     }
+
     const closeTutorialBtn = page.getByRole('button', { name: 'Cerrar guía' });
     const closeTutorialBox = await closeTutorialBtn.boundingBox();
     expect(closeTutorialBox).not.toBeNull();
@@ -71,6 +156,7 @@ test.describe('public 3D viewer E2E', () => {
     await expect(tutorial).toBeHidden();
     await page.getByRole('button', { name: 'Mostrar guía de navegación' }).click();
     await expect(tutorial).toBeVisible();
+    await expect(page.getByText('Paso 1 de 3')).toBeVisible();
     await page.getByRole('button', { name: 'Cerrar guía' }).click();
 
     // Verify touch-action and overscroll-behavior on canvas host container
@@ -117,8 +203,9 @@ test.describe('public 3D viewer E2E', () => {
       await page.keyboard.press('i');
       await expect(page.getByText(NOTES_TEXT)).toBeVisible();
 
-      await page.getByRole('button', { name: /Cambiar a estudio claro/i }).click();
-      await expect(page.getByRole('button', { name: /Cambiar a estudio oscuro/i })).toBeVisible();
+      // Default backdrop is clean white studio; toggle to refined dark studio and verify
+      await page.getByRole('button', { name: /Cambiar a estudio oscuro/i }).click();
+      await expect(page.getByRole('button', { name: /Cambiar a estudio claro/i })).toBeVisible();
 
       await page.keyboard.press('r');
     }

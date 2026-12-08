@@ -63,6 +63,98 @@ describe('createMockApiClient', () => {
     );
   });
 
+  it('supports unregistered quick quotes without creating a client, and registers the client upon approval', async () => {
+    const storage = createMemoryStorage();
+    const blobStore = createMemoryBlobStore();
+    const api = createMockApiClient({ storage, blobStore, clock: () => baseNow });
+
+    const init = await api.initUpload(64);
+    await api.uploadEncryptedBlob(init.uploadUrl, await encryptModel(makeGlb(0x19), init.encKeyB64));
+
+    const quickQuote = await api.createQuote({
+      clientId: null,
+      clientName: 'Visitante Exprés',
+      title: 'Mueble TV Flotante',
+      quoteRef: null,
+      notes: 'Madera nogal',
+      internalNotes: null,
+      r2Key: init.r2Key,
+      expiresAt: baseNow + 24 * 60 * 60 * 1000,
+    });
+
+    expect(quickQuote.clientId).toBeNull();
+    expect(quickQuote.clientName).toBe('Visitante Exprés');
+    expect(await api.listClients()).toEqual([]);
+
+    // Public viewer still shows the unregistered client's name
+    const publicView = await api.getPublicQuote(quickQuote.shareToken);
+    expect(publicView.clientName).toBe('Visitante Exprés');
+
+    // Approving without client details requires registration first
+    await expect(api.approveQuote(quickQuote.id)).rejects.toMatchObject({
+      status: 400,
+      code: 'CLIENT_REGISTRATION_REQUIRED',
+    });
+
+    // Approving with client details registers the persistent client and links the quote
+    const approved = await api.approveQuote(quickQuote.id, {
+      client: {
+        name: 'Visitante Exprés',
+        phone: '+58 414-777-8899',
+        notes: 'Aprobó con pago inicial',
+      },
+    });
+
+    expect(approved.status).toBe('approved');
+    expect(approved.clientId).not.toBeNull();
+    const clients = await api.listClients();
+    expect(clients).toHaveLength(1);
+    expect(clients[0]).toMatchObject({
+      id: approved.clientId,
+      name: 'Visitante Exprés',
+      phone: '+58 414-777-8899',
+      notes: 'Aprobó con pago inicial',
+      quoteCount: 1,
+    });
+  });
+
+  it('allows deleting rejected quotes so associated clients can subsequently be deleted cleanly', async () => {
+    const storage = createMemoryStorage();
+    const blobStore = createMemoryBlobStore();
+    const api = createMockApiClient({ storage, blobStore, clock: () => baseNow });
+
+    const client = await api.createClient({ name: 'Raúl Castillo', phone: null, notes: null });
+    const init = await api.initUpload(64);
+    await api.uploadEncryptedBlob(init.uploadUrl, await encryptModel(makeGlb(0x12), init.encKeyB64));
+    const quote = await api.createQuote({
+      clientId: client.id,
+      clientName: null,
+      title: 'Credenza Descartada',
+      quoteRef: null,
+      notes: null,
+      internalNotes: null,
+      r2Key: init.r2Key,
+      expiresAt: baseNow + 60_000,
+    });
+
+    // Cannot delete pending quote before rejecting
+    await expect(api.deleteQuote(quote.id)).rejects.toMatchObject({
+      status: 409,
+      code: 'QUOTE_NOT_REJECTED',
+    });
+
+    // Reject -> still blocks deleteClient until the rejected quote is cleaned up
+    await api.rejectQuote(quote.id);
+    await expect(api.deleteClient(client.id)).rejects.toMatchObject({ status: 409 });
+
+    // Deleting the rejected quote removes it and frees the client to be deleted
+    await api.deleteQuote(quote.id);
+    expect(await api.listQuotes()).toEqual([]);
+
+    await api.deleteClient(client.id);
+    expect(await api.listClients()).toEqual([]);
+  });
+
   it('supports client CRUD and blocks deleting clients with quotes (409)', async () => {
     const storage = createMemoryStorage();
     const blobStore = createMemoryBlobStore();
@@ -77,6 +169,7 @@ describe('createMockApiClient', () => {
     await api.uploadEncryptedBlob(init.uploadUrl, await encryptModel(makeGlb(0x11), init.encKeyB64));
     await api.createQuote({
       clientId: owner.id,
+      clientName: null,
       title: 'Clóset Modular',
       quoteRef: null,
       notes: null,
@@ -114,6 +207,7 @@ describe('createMockApiClient', () => {
 
     const quote = await api.createQuote({
       clientId: client.id,
+      clientName: null,
       title: 'Cherry Bookcase',
       quoteRef: 'Q-777',
       notes: 'Visible to client',
@@ -151,6 +245,7 @@ describe('createMockApiClient', () => {
 
     const quote = await api.createQuote({
       clientId: client.id,
+      clientName: null,
       title: 'Maple Credenza',
       quoteRef: null,
       notes: null,
@@ -237,6 +332,7 @@ describe('createMockApiClient', () => {
     );
     const expQuote = await api.createQuote({
       clientId: client.id,
+      clientName: null,
       title: 'Vestidor Temporal',
       quoteRef: null,
       notes: null,
@@ -252,6 +348,7 @@ describe('createMockApiClient', () => {
     );
     const rejQuote = await api.createQuote({
       clientId: client.id,
+      clientName: null,
       title: 'Consola Descartada',
       quoteRef: null,
       notes: null,

@@ -1,6 +1,11 @@
-import { LARGE_MODEL_WARNING_BYTES, MAX_MODEL_BYTES } from '@sketchup-viewer/shared';
+import {
+  LARGE_MODEL_WARNING_BYTES,
+  MAX_ENCRYPTED_MODEL_BYTES,
+  MAX_MODEL_BYTES,
+} from '@sketchup-viewer/shared';
 
 const GLTF_MAGIC = [0x67, 0x6c, 0x54, 0x46] as const;
+const AES_KEY_BYTES = 32;
 const AES_IV_BYTES = 12;
 const AES_TAG_BYTES = 16;
 
@@ -55,6 +60,9 @@ export function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
 /** Imports a raw 256-bit base64 AES-GCM key via Web Crypto. */
 export async function importAesKey(keyB64: string): Promise<CryptoKey> {
   const raw = base64ToBytes(keyB64);
+  if (raw.byteLength !== AES_KEY_BYTES) {
+    throw new Error('Clave de cifrado inválida: se requieren 256 bits.');
+  }
   return globalThis.crypto.subtle.importKey(
     'raw',
     raw,
@@ -93,7 +101,7 @@ export async function decryptModel(payload: ArrayBuffer, keyB64: string): Promis
   return globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
 }
 
-/** Streams an HTTP payload with `cache: 'no-store'` and reports monotonic `0..100` progress. */
+/** Streams an HTTP payload with `cache: 'no-store'`, size cap, and monotonic `0..100` progress. */
 export async function fetchWithProgress(
   url: string,
   onProgress?: (percent: number) => void,
@@ -108,12 +116,19 @@ export async function fetchWithProgress(
 
   if (!response.body) {
     const buffer = await response.arrayBuffer();
+    if (buffer.byteLength > MAX_ENCRYPTED_MODEL_BYTES) {
+      throw new Error('El archivo cifrado supera el tamaño máximo permitido.');
+    }
     onProgress?.(100);
     return buffer;
   }
 
   const totalHeader = response.headers.get('Content-Length');
   const totalBytes = totalHeader ? Number.parseInt(totalHeader, 10) : 0;
+  if (totalBytes > MAX_ENCRYPTED_MODEL_BYTES) {
+    throw new Error('El archivo cifrado supera el tamaño máximo permitido.');
+  }
+
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let received = 0;
@@ -127,8 +142,12 @@ export async function fetchWithProgress(
     if (!value || value.byteLength === 0) {
       continue;
     }
-    chunks.push(value);
     received += value.byteLength;
+    if (received > MAX_ENCRYPTED_MODEL_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      throw new Error('El archivo cifrado supera el tamaño máximo permitido.');
+    }
+    chunks.push(value);
 
     if (totalBytes > 0) {
       const nextPercent = Math.min(99, Math.floor((received / totalBytes) * 100));

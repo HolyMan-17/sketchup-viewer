@@ -11,7 +11,12 @@ import {
   XCircle,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import type { ClientSummary, QuoteSummary, UpdateQuoteInput } from '@sketchup-viewer/shared';
+import type {
+  ApproveQuoteInput,
+  ClientSummary,
+  QuoteSummary,
+  UpdateQuoteInput,
+} from '@sketchup-viewer/shared';
 import {
   Badge,
   Button,
@@ -24,6 +29,7 @@ import {
 } from '../../components/ui';
 import {
   useApproveQuote,
+  useDeleteQuote,
   useExtendLink,
   useRejectQuote,
   useReplaceModel,
@@ -87,6 +93,11 @@ function QuoteShareSection({
       <div className="flex flex-wrap items-center gap-2.5">
         <StatusBadge status={quote.status} surface="light" />
         <LinkStatusIndicator state={quote.linkState} />
+        {quote.clientId === null ? (
+          <Badge tone="neutral" surface="light">
+            Cliente sin registrar
+          </Badge>
+        ) : null}
         {quote.status === 'approved' && quote.hasModel ? (
           <Badge tone="sage" surface="light">
             <ShieldCheck className="size-3" aria-hidden="true" />
@@ -257,7 +268,7 @@ function QuoteLinkSection({
 }: {
   quote: QuoteSummary;
   disabled: boolean;
-  onExtend: (expiresAt: number) => void;
+  onExtend: (expiresAt: number) => boolean;
   onRevoke: () => void;
 }) {
   const [extendHours, setExtendHours] = useState<number>(48);
@@ -267,8 +278,9 @@ function QuoteLinkSection({
   function handleExtendClick() {
     if (customExpiry) {
       const parsed = Date.parse(customExpiry);
-      onExtend(parsed);
-      setCustomExpiry('');
+      if (onExtend(parsed)) {
+        setCustomExpiry('');
+      }
       return;
     }
     onExtend(Date.now() + extendHours * 60 * 60 * 1000);
@@ -345,18 +357,149 @@ function QuoteLinkSection({
   );
 }
 
+function ApproveRegistrationForm({
+  initialClientName,
+  disabled,
+  onSubmit,
+  onCancel,
+}: {
+  initialClientName: string;
+  disabled: boolean;
+  onSubmit: (input: ApproveQuoteInput) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const submittingRef = useRef(false);
+  const [name, setName] = useState(initialClientName);
+  const [phone, setPhone] = useState('');
+  const [notes, setNotes] = useState('');
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  async function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submittingRef.current || disabled) {
+      return;
+    }
+    if (!name.trim()) {
+      setLocalError('El nombre del cliente es obligatorio.');
+      return;
+    }
+    submittingRef.current = true;
+    setLocalError(null);
+    try {
+      await onSubmit({
+        client: {
+          name: name.trim(),
+          phone: phone.trim() || null,
+          notes: notes.trim() || null,
+        },
+      });
+    } finally {
+      submittingRef.current = false;
+    }
+  }
+
+  return (
+    <form
+      noValidate
+      onSubmit={handleFormSubmit}
+      className="space-y-3 rounded-lg border border-ink-900/15 bg-fog-200/45 p-4"
+    >
+      <div>
+        <p className="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-ink-900">
+          Registrar cliente para aprobar
+        </p>
+        <p className="mt-0.5 text-xs text-ink-700">
+          Completa los datos de contacto para guardar este cliente en el directorio y aprobar el presupuesto.
+        </p>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1">
+          <Label htmlFor="approve-client-name" tone="light">
+            Nombre del cliente
+          </Label>
+          <TextInput
+            id="approve-client-name"
+            tone="light"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            disabled={disabled}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="approve-client-phone" tone="light">
+            Teléfono (WhatsApp)
+          </Label>
+          <TextInput
+            id="approve-client-phone"
+            tone="light"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="Ej. +58 414-555-0199"
+            disabled={disabled}
+          />
+        </div>
+      </div>
+
+      <div className="space-y-1">
+        <Label htmlFor="approve-client-notes" tone="light">
+          Notas del cliente (opcional)
+        </Label>
+        <TextInput
+          id="approve-client-notes"
+          tone="light"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder="Dirección, preferencias o acuerdos de entrega"
+          disabled={disabled}
+        />
+      </div>
+
+      {localError ? (
+        <p role="alert" className="text-xs font-medium text-rust">
+          {localError}
+        </p>
+      ) : null}
+
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button type="button" tone="light" variant="ghost" size="sm" onClick={onCancel} disabled={disabled}>
+          Cancelar
+        </Button>
+        <Button type="submit" tone="light" variant="primary" size="sm" disabled={disabled}>
+          <CheckCircle2 className="size-3.5" aria-hidden="true" />
+          <span>Registrar y aprobar</span>
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 function QuoteDecisionSection({
   quote,
   disabled,
   onApprove,
   onReject,
+  onDelete,
 }: {
   quote: QuoteSummary;
   disabled: boolean;
-  onApprove: () => void;
+  onApprove: (input?: ApproveQuoteInput) => Promise<boolean>;
   onReject: () => void;
+  onDelete: () => void;
 }) {
   const [confirmReject, setConfirmReject] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [showRegisterToApprove, setShowRegisterToApprove] = useState(false);
+
+  function handleApproveClick() {
+    setConfirmReject(false);
+    setConfirmDelete(false);
+    if (quote.clientId === null) {
+      setShowRegisterToApprove(true);
+      return;
+    }
+    void onApprove();
+  }
 
   return (
     <section className="space-y-3 border-t border-ink-900/10 pt-4">
@@ -364,29 +507,82 @@ function QuoteDecisionSection({
         Decisión del presupuesto
       </h3>
 
-      <div className="flex flex-wrap items-center gap-2.5">
-        {quote.status !== 'approved' && quote.hasModel ? (
-          <Button
-            type="button"
-            tone="light"
-            variant="primary"
-            size="touch"
-            disabled={disabled}
-            onClick={() => {
-              setConfirmReject(false);
-              onApprove();
-            }}
-          >
-            <CheckCircle2 className="size-4" aria-hidden="true" />
-            <span>Aprobar presupuesto</span>
-          </Button>
-        ) : null}
+      {showRegisterToApprove && quote.clientId === null && quote.status !== 'approved' ? (
+        <ApproveRegistrationForm
+          initialClientName={quote.clientName}
+          disabled={disabled}
+          onSubmit={async (input) => {
+            const ok = await onApprove(input);
+            if (ok) {
+              setShowRegisterToApprove(false);
+            }
+          }}
+          onCancel={() => setShowRegisterToApprove(false)}
+        />
+      ) : (
+        <div className="flex flex-wrap items-center gap-2.5">
+          {quote.status !== 'approved' && quote.hasModel ? (
+            <Button
+              type="button"
+              tone="light"
+              variant="primary"
+              size="touch"
+              disabled={disabled}
+              onClick={handleApproveClick}
+            >
+              <CheckCircle2 className="size-4" aria-hidden="true" />
+              <span>Aprobar presupuesto</span>
+            </Button>
+          ) : null}
 
-        {quote.status !== 'rejected' ? (
-          confirmReject ? (
+          {quote.status !== 'rejected' ? (
+            confirmReject ? (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-rust/40 bg-rust/10 px-3 py-2">
+                <span className="text-xs text-ink-950">
+                  ¿Confirmas rechazar? Se eliminará el archivo 3D y se revocará el enlace.
+                </span>
+                <Button
+                  type="button"
+                  tone="light"
+                  variant="danger"
+                  size="sm"
+                  disabled={disabled}
+                  onClick={() => {
+                    setConfirmReject(false);
+                    onReject();
+                  }}
+                >
+                  Confirmar rechazo
+                </Button>
+                <Button
+                  type="button"
+                  tone="light"
+                  variant="ghost"
+                  size="sm"
+                  disabled={disabled}
+                  onClick={() => setConfirmReject(false)}
+                >
+                  Cancelar
+                </Button>
+              </div>
+            ) : (
+              <Button
+                type="button"
+                tone="light"
+                variant="danger"
+                size="touch"
+                disabled={disabled}
+                onClick={() => setConfirmReject(true)}
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
+                <span>Rechazar presupuesto</span>
+              </Button>
+            )
+          ) : confirmDelete ? (
             <div className="flex flex-wrap items-center gap-2 rounded-lg border border-rust/40 bg-rust/10 px-3 py-2">
               <span className="text-xs text-ink-950">
-                ¿Confirmas rechazar? Se eliminará el archivo 3D y se revocará el enlace.
+                ¿Eliminar este presupuesto rechazado definitivamente? También podrás eliminar el
+                cliente si no tiene otros presupuestos.
               </span>
               <Button
                 type="button"
@@ -395,11 +591,11 @@ function QuoteDecisionSection({
                 size="sm"
                 disabled={disabled}
                 onClick={() => {
-                  setConfirmReject(false);
-                  onReject();
+                  setConfirmDelete(false);
+                  onDelete();
                 }}
               >
-                Confirmar rechazo
+                Confirmar eliminación
               </Button>
               <Button
                 type="button"
@@ -407,7 +603,7 @@ function QuoteDecisionSection({
                 variant="ghost"
                 size="sm"
                 disabled={disabled}
-                onClick={() => setConfirmReject(false)}
+                onClick={() => setConfirmDelete(false)}
               >
                 Cancelar
               </Button>
@@ -419,14 +615,14 @@ function QuoteDecisionSection({
               variant="danger"
               size="touch"
               disabled={disabled}
-              onClick={() => setConfirmReject(true)}
+              onClick={() => setConfirmDelete(true)}
             >
               <Trash2 className="size-4" aria-hidden="true" />
-              <span>Rechazar presupuesto</span>
+              <span>Eliminar presupuesto</span>
             </Button>
-          )
-        ) : null}
-      </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }
@@ -438,6 +634,7 @@ export function QuoteDetailModal({ quote, client, onClose }: QuoteDetailModalPro
   const revokeLink = useRevokeLink();
   const approveQuote = useApproveQuote();
   const rejectQuote = useRejectQuote();
+  const deleteQuote = useDeleteQuote();
 
   const [replacementFile, setReplacementFile] = useState<SelectedGlb | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -449,16 +646,23 @@ export function QuoteDetailModal({ quote, client, onClose }: QuoteDetailModalPro
     extendLink.isPending ||
     revokeLink.isPending ||
     approveQuote.isPending ||
-    rejectQuote.isPending;
+    rejectQuote.isPending ||
+    deleteQuote.isPending;
 
-  async function runAction(action: () => Promise<unknown>, successMessage: string, fallbackErr: string) {
+  async function runAction(
+    action: () => Promise<unknown>,
+    successMessage: string,
+    fallbackErr: string,
+  ): Promise<boolean> {
     setError(null);
     setFeedback(null);
     try {
       await action();
       setFeedback(successMessage);
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : fallbackErr);
+      return false;
     }
   }
 
@@ -488,16 +692,28 @@ export function QuoteDetailModal({ quote, client, onClose }: QuoteDetailModalPro
     );
   }
 
-  function handleExtendLink(expiresAt: number) {
+  function handleExtendLink(expiresAt: number): boolean {
     if (Number.isNaN(expiresAt) || expiresAt <= Date.now()) {
       setError('La fecha personalizada debe ser futura.');
-      return;
+      return false;
     }
     void runAction(
       () => extendLink.mutateAsync({ id: quote.id, expiresAt }),
       'Enlace extendido y activo nuevamente.',
       'No se pudo extender el enlace.',
     );
+    return true;
+  }
+
+  async function handleDeleteQuote() {
+    setError(null);
+    setFeedback(null);
+    try {
+      await deleteQuote.mutateAsync(quote.id);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo eliminar el presupuesto.');
+    }
   }
 
   const isRejected = quote.status === 'rejected';
@@ -579,9 +795,9 @@ export function QuoteDetailModal({ quote, client, onClose }: QuoteDetailModalPro
         <QuoteDecisionSection
           quote={quote}
           disabled={isBusy}
-          onApprove={() =>
-            void runAction(
-              () => approveQuote.mutateAsync(quote.id),
+          onApprove={(input) =>
+            runAction(
+              () => approveQuote.mutateAsync({ id: quote.id, input }),
               'Presupuesto aprobado. El modelo 3D se conservará indefinidamente.',
               'No se pudo aprobar el presupuesto.',
             )
@@ -593,6 +809,7 @@ export function QuoteDetailModal({ quote, client, onClose }: QuoteDetailModalPro
               'No se pudo rechazar el presupuesto.',
             )
           }
+          onDelete={() => void handleDeleteQuote()}
         />
       </div>
     </Modal>

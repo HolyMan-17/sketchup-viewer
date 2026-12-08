@@ -8,8 +8,12 @@ Links are primarily sent via **WhatsApp** and opened on mobile phones (iOS Safar
 - **Viewport Stability:** Viewer root uses `h-[100dvh] w-full overflow-hidden` with CSS `overscroll-behavior: none` and `touch-action: none` on the 3D canvas container so orbiting or pinching never triggers browser pull-to-refresh or page scrolling.
 - **Safe Areas:** Respect `env(safe-area-inset-top)` and `env(safe-area-inset-bottom)` so floating HUD controls never collide with iOS Home Indicator or Safari toolbars.
 - **Touch Ergonomics:** All HUD buttons have a minimum `44x44px` hit target.
-- **Uncluttered Canvas:** On narrow viewports (`< 768px`), the **Project Info** drawer starts **collapsed** as a compact bottom pill showing the Project Title + expand chevron so the 3D furniture fills the screen immediately.
-- **Gesture Hint:** Show a subtle, non-blocking pill (`"Drag to rotate · Pinch to zoom"`) on initial model load that auto-dismisses on first pointer/touch interaction (and via timeout).
+- **Uncluttered Canvas:** On narrow viewports (`< 768px`), keep the middle viewport 100% free of floating icons: place the **Project Info** pill (collapsed by default), `[Girar | Mover]` mode toggle, joined `[ − | + ]` zoom pill, and utility toolbar in a compact 2-row bottom dock, and subtly dim the dock (`opacity-30`) while actively dragging/pinching on the canvas outside the tutorial. Avoid `backdrop-blur-*` on mobile (`md:backdrop-blur-*` desktop-only) to prevent GPU compositor readbacks.
+- **Mobile Touch Navigation & Zoom:**
+  - Single-finger drag follows a `Girar` / `Mover` segmented mode toggle (`touchNavMode: 'rotate' | 'pan'`) in the mobile bottom dock (`>= 44px` buttons) so orbiting and panning never collide on touchscreens.
+  - Two-finger pinch is locked to **pure zoom** (`OrbitControls.enablePan = false` during multi-touch and `touches.ONE = -1` while a single finger lingers after pinching until all fingers release) so pinching never drifts, snaps, or crashes `OrbitControls`, supplemented by the joined `[ − | + ]` zoom pill in the bottom dock (`44x44px`).
+  - Camera pan target is clamped to model-proportional bounds so users can never pan away and lose the furniture.
+- **Interactive Guided Tutorial:** Show an interactive, viewport-adapted walkthrough (welcome dialog greeting the client -> orbit -> move/pan -> zoom) that advances automatically when the user performs each matching gesture on the 3D canvas (or uses mobile `+`/`−` zoom buttons), highlights the `Mover` toggle during mobile Step 2, can be skipped or dismissed at any point, re-opens directly at step 1 via the `?` toolbar button, and respects `prefers-reduced-motion`.
 - **WhatsApp Open Graph Preview:** `viewer-frontend/index.html` includes static, branded OG metadata (`og:title`, `og:description`, `og:type`, branded `og:image`) so pasted `/v/:token` links render a clean shop preview card in WhatsApp without exposing private client names to external link crawlers.
 - **Admin Direct WhatsApp Share:**
   - If `client.phone` exists (normalized to digits with country code), generate `https://wa.me/<digits>?text=<encodedMessage>`.
@@ -54,9 +58,11 @@ This single reusable component powers both the Admin Upload Live Preview and the
   - Supplement with a gentle directional key light casting subtle floor contact shadows onto a soft shadow-catching plane under the model's bounding-box `min.y`.
   - Automatically compute `Box3().setFromObject(root)` to center the model at `[0, 0, 0]` horizontally (`min.y = 0`) and position the camera + `OrbitControls` `minDistance` / `maxDistance` / `maxPolarAngle` so everything from a small chair to a full kitchen run frames cleanly on first load.
 - **Mobile GPU & Memory Discipline:**
-  - Cap `renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))` to avoid melting mobile GPUs on 3x/4x displays.
-  - Keep `toneMapping = THREE.NeutralToneMapping` with balanced exposure (`0.92`) and normalized non-metallic SketchUp/SimLab materials plus crisp `EdgesGeometry` outlines so wood tones match the original model accurately.
-  - On unmount or model replacement: cancel `requestAnimationFrame`, dispose every `BufferGeometry`, `Material`, `Texture`, `PMREM` target, `RoomEnvironment`, `OrbitControls`, and call `renderer.dispose()` to prevent iOS Safari WebGL memory crashes.
+  - Adapt render quality via `detectPerformanceProfile()`: cap `renderer.setPixelRatio` at `2` on desktop, `1.5` on standard mobile, and `1.15` on low-tier/entry-level phones (`<= 4` cores or `<= 4 GB` RAM); scale shadow map to `512px` (`PCFShadowMap`) on mobile (`1024px` `PCFSoftShadowMap` on desktop); skip per-mesh `receiveShadow` and rim light passes on mobile.
+  - Render **on demand** (stop scheduling `requestAnimationFrame` once `OrbitControls` damping settles) and use a **static baked shadow map** (`shadowMap.autoUpdate = false`) updated only on model load or backdrop change.
+  - Share one opaque `LineBasicMaterial` across SketchUp `EdgesGeometry` outlines (skipping ultra-dense meshes `> 24,000` vertices) and freeze static model world matrices (`matrixAutoUpdate = false`) after framing.
+  - Keep `toneMapping = THREE.NeutralToneMapping` with balanced exposure (`0.96`) and normalized non-metallic SketchUp/SimLab materials so wood tones match accurately.
+  - On unmount or model replacement: cancel `requestAnimationFrame`, deduplicate and dispose every `BufferGeometry`, `Material`, `Texture`, `PMREM` target, `RoomEnvironment`, `OrbitControls`, and call `renderer.dispose()`.
   - Listen for `webglcontextlost` / `webglcontextrestored` events on the `<canvas>` and render a friendly recovery prompt if the mobile OS reclaims WebGL memory.
 
 ---

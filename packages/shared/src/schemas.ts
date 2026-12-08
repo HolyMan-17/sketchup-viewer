@@ -34,15 +34,27 @@ export const updateClientSchema = z
     message: 'At least one field must be provided for update',
   });
 
-export const createQuoteSchema = z.object({
-  clientId: requiredTrimmedString('Client ID'),
-  title: requiredTrimmedString('Project title'),
-  quoteRef: nullableTrimmedString.optional().default(null),
-  notes: nullableTrimmedString.optional().default(null),
-  internalNotes: nullableTrimmedString.optional().default(null),
-  r2Key: requiredTrimmedString('Storage object key'),
-  expiresAt: epochMsSchema,
-});
+export const createQuoteSchema = z
+  .object({
+    clientId: nullableTrimmedString.optional().default(null),
+    clientName: nullableTrimmedString.optional().default(null),
+    title: requiredTrimmedString('Project title'),
+    quoteRef: nullableTrimmedString.optional().default(null),
+    notes: nullableTrimmedString.optional().default(null),
+    internalNotes: nullableTrimmedString.optional().default(null),
+    r2Key: requiredTrimmedString('Storage object key'),
+    expiresAt: epochMsSchema,
+  })
+  .refine((data) => Boolean(data.clientId || data.clientName), {
+    message: 'Either a registered clientId or an unregistered clientName is required',
+  });
+
+export const approveQuoteSchema = z
+  .object({
+    clientId: requiredTrimmedString('Client ID').optional(),
+    client: createClientSchema.optional(),
+  })
+  .optional();
 
 export const updateQuoteSchema = z
   .object({
@@ -85,7 +97,8 @@ export const publicViewerResponseSchema = z
 
 export type CreateClientInput = z.infer<typeof createClientSchema>;
 export type UpdateClientInput = z.infer<typeof updateClientSchema>;
-export type CreateQuoteInput = z.infer<typeof createQuoteSchema>;
+export type CreateQuoteInput = z.input<typeof createQuoteSchema>;
+export type ApproveQuoteInput = z.input<typeof approveQuoteSchema>;
 export type UpdateQuoteInput = z.infer<typeof updateQuoteSchema>;
 export type ReplaceModelInput = z.infer<typeof replaceModelSchema>;
 export type ExtendLinkInput = z.infer<typeof extendLinkSchema>;

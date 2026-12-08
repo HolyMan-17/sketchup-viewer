@@ -122,7 +122,7 @@ sketchup-viewer/
 - **Objective:** Build the mobile-first WhatsApp & desktop client experience at `/v/:token`: fetch metadata, stream encrypted blob from storage URL with progress indicator, decrypt in memory, render `<ModelViewer3D />` with minimal HUD, and render the branded Expired/Rejected/Unavailable view.
 - **Files / Modules:**
   - `viewer-frontend/src/pages/PublicViewerPage.tsx`
-  - `viewer-frontend/src/components/ViewerHud.tsx` (minimal HUD: shop brand, Expiry Countdown, Project Title, Client Name, Quote Ref, Notes; mobile bottom collapsed pill vs. desktop bottom-left card; `44x44px` controls: Reset View, Light/Dark, Fullscreen where supported; auto-dismissing gesture hint)
+  - `viewer-frontend/src/components/ViewerHud.tsx` (minimal HUD: shop brand, Expiry Countdown, Project Title, Client Name, Quote Ref, Notes; mobile bottom collapsed pill vs. desktop bottom-left card; `44x44px` controls: Reset View, Light/Dark, Fullscreen where supported; interactive guided tutorial)
   - `viewer-frontend/src/components/LinkUnavailableView.tsx` (branded expired/revoked/rejected/404 page with shop contact/WhatsApp CTA)
   - `viewer-frontend/src/pages/PublicViewerPage.core.test.tsx`
   - `viewer-frontend/e2e/publicViewer.core.spec.ts` (Playwright E2E across `390x844` mobile touch and `1280x800` desktop viewports)
@@ -130,7 +130,7 @@ sketchup-viewer/
   - `PublicViewerPage.core.test.tsx`:
     - Displays download progress, decrypts encrypted payload in memory, and passes decrypted `.glb` bytes to `<ModelViewer3D />`.
     - Displays Project Title, Client Name, Quote Ref, Notes, and live Expiry Countdown (`Expires in ...`).
-    - Mobile viewport behavior: info drawer starts collapsed and toggles open on tap; gesture hint dismisses on first pointer interaction.
+    - Mobile viewport behavior: info drawer starts collapsed and toggles open on tap; interactive tutorial welcomes the client, advances when matching gestures occur, and remains open until skipped, completed, or closed.
     - Desktop shortcuts (`R`, `F`, `I`) trigger camera reset, fullscreen (when `fullscreenEnabled`), and info toggle.
     - Expired (`410`) and invalid (`404`) responses render `<LinkUnavailableView />` without attempting R2 fetch or crashing.
     - Strictly asserts ZERO dimensions/measurements and ZERO download controls in rendered DOM.

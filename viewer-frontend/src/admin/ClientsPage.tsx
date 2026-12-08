@@ -162,7 +162,7 @@ function ClientHistoryModal({
   clientId: string;
   onClose: () => void;
 }) {
-  const { data: detail, isLoading } = useClientDetail(clientId);
+  const { data: detail, isLoading, isError, error } = useClientDetail(clientId);
 
   return (
     <Modal
@@ -176,6 +176,13 @@ function ClientHistoryModal({
         <div className="flex justify-center py-10">
           <Spinner label="Cargando historial" tone="light" />
         </div>
+      ) : isError ? (
+        <p
+          role="alert"
+          className="rounded-md border border-rust/30 bg-rust/10 px-3.5 py-2.5 text-xs font-medium text-rust"
+        >
+          {error instanceof Error ? error.message : 'No se pudo cargar el historial del cliente.'}
+        </p>
       ) : !detail || detail.quotes.length === 0 ? (
         <p className="py-6 text-center text-sm text-ink-700">
           Este cliente aún no tiene presupuestos registrados.
@@ -214,9 +221,142 @@ function ClientHistoryModal({
   );
 }
 
+function ClientsListSection({
+  isLoading,
+  isError,
+  errorMessage,
+  totalCount,
+  filtered,
+  isDeleting,
+  onCreate,
+  onHistory,
+  onEdit,
+  onDelete,
+}: {
+  isLoading: boolean;
+  isError: boolean;
+  errorMessage: string | null;
+  totalCount: number;
+  filtered: ClientSummary[];
+  isDeleting: boolean;
+  onCreate: () => void;
+  onHistory: (id: string) => void;
+  onEdit: (client: ClientSummary) => void;
+  onDelete: (client: ClientSummary) => void;
+}) {
+  if (isLoading) {
+    return (
+      <div className="flex justify-center py-14">
+        <Spinner label="Cargando clientes" tone="light" />
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <p
+        role="alert"
+        className="rounded-md border border-rust/30 bg-rust/10 px-3.5 py-2.5 text-xs font-medium text-rust"
+      >
+        {errorMessage ?? 'No se pudieron cargar los clientes.'}
+      </p>
+    );
+  }
+
+  if (totalCount === 0) {
+    return (
+      <EmptyState
+        tone="light"
+        title="Aún no hay clientes"
+        description="Registra tus clientes aquí para agilizar la creación de presupuestos y el envío por WhatsApp."
+        action={
+          <Button type="button" tone="light" variant="primary" size="touch" onClick={onCreate}>
+            <Plus className="size-4" aria-hidden="true" />
+            <span>Nuevo cliente</span>
+          </Button>
+        }
+      />
+    );
+  }
+
+  if (filtered.length === 0) {
+    return (
+      <EmptyState
+        tone="light"
+        title="Sin clientes que coincidan"
+        description="Prueba con otro nombre o número de teléfono."
+      />
+    );
+  }
+
+  return (
+    <Panel tone="light" className="divide-y divide-ink-900/10 overflow-hidden">
+      {filtered.map((client) => (
+        <article
+          key={client.id}
+          className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"
+        >
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-baseline gap-3">
+              <h2 className="font-medium text-ink-950">{client.name}</h2>
+              <span className="font-mono text-xs text-ink-700 tabular-nums">
+                {client.phone ?? 'Sin teléfono'}
+              </span>
+            </div>
+            {client.notes ? (
+              <p className="line-clamp-1 text-sm text-ink-700">{client.notes}</p>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone="neutral" surface="light">
+              {client.quoteCount} {client.quoteCount === 1 ? 'presupuesto' : 'presupuestos'}
+            </Badge>
+
+            <Button
+              type="button"
+              tone="light"
+              variant="ghost"
+              size="sm"
+              onClick={() => onHistory(client.id)}
+            >
+              <History className="size-3.5" aria-hidden="true" />
+              <span>Historial</span>
+            </Button>
+
+            <Button
+              type="button"
+              tone="light"
+              variant="secondary"
+              size="sm"
+              onClick={() => onEdit(client)}
+            >
+              <Pencil className="size-3.5" aria-hidden="true" />
+              <span>Editar</span>
+            </Button>
+
+            <Button
+              type="button"
+              tone="light"
+              variant="ghost"
+              size="sm"
+              disabled={isDeleting}
+              onClick={() => onDelete(client)}
+            >
+              <Trash2 className="size-3.5 text-rust" aria-hidden="true" />
+              <span>Eliminar</span>
+            </Button>
+          </div>
+        </article>
+      ))}
+    </Panel>
+  );
+}
+
 export function ClientsPage() {
-  const { data: clients = [], isLoading } = useClients();
+  const { data: clients = [], isLoading, isError, error } = useClients();
   const deleteClient = useDeleteClient();
+  const deletingRef = useRef(false);
 
   const [search, setSearch] = useState('');
   const [formModalState, setFormModalState] = useState<
@@ -237,15 +377,19 @@ export function ClientsPage() {
   });
 
   async function handleDelete(client: ClientSummary) {
+    if (deletingRef.current || deleteClient.isPending) {
+      return;
+    }
+    deletingRef.current = true;
     setActionError(null);
     try {
       await deleteClient.mutateAsync(client.id);
     } catch (err) {
       setActionError(
-        err instanceof Error
-          ? err.message
-          : 'No se pudo eliminar el cliente.',
+        err instanceof Error ? err.message : 'No se pudo eliminar el cliente.',
       );
+    } finally {
+      deletingRef.current = false;
     }
   }
 
@@ -296,96 +440,18 @@ export function ClientsPage() {
         </p>
       ) : null}
 
-      {isLoading ? (
-        <div className="flex justify-center py-14">
-          <Spinner label="Cargando clientes" tone="light" />
-        </div>
-      ) : clients.length === 0 ? (
-        <EmptyState
-          tone="light"
-          title="Aún no hay clientes"
-          description="Registra tus clientes aquí para agilizar la creación de presupuestos y el envío por WhatsApp."
-          action={
-            <Button
-              type="button"
-              tone="light"
-              variant="primary"
-              size="touch"
-              onClick={() => setFormModalState({ open: true, client: null })}
-            >
-              <Plus className="size-4" aria-hidden="true" />
-              <span>Nuevo cliente</span>
-            </Button>
-          }
-        />
-      ) : filtered.length === 0 ? (
-        <EmptyState
-          tone="light"
-          title="Sin clientes que coincidan"
-          description="Prueba con otro nombre o número de teléfono."
-        />
-      ) : (
-        <Panel tone="light" className="divide-y divide-ink-900/10 overflow-hidden">
-          {filtered.map((client) => (
-            <article
-              key={client.id}
-              className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"
-            >
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-baseline gap-3">
-                  <h2 className="font-medium text-ink-950">{client.name}</h2>
-                  <span className="font-mono text-xs text-ink-700 tabular-nums">
-                    {client.phone ?? 'Sin teléfono'}
-                  </span>
-                </div>
-                {client.notes ? (
-                  <p className="line-clamp-1 text-sm text-ink-700">{client.notes}</p>
-                ) : null}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone="neutral" surface="light">
-                  {client.quoteCount} {client.quoteCount === 1 ? 'presupuesto' : 'presupuestos'}
-                </Badge>
-
-                <Button
-                  type="button"
-                  tone="light"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setHistoryClientId(client.id)}
-                >
-                  <History className="size-3.5" aria-hidden="true" />
-                  <span>Historial</span>
-                </Button>
-
-                <Button
-                  type="button"
-                  tone="light"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setFormModalState({ open: true, client })}
-                >
-                  <Pencil className="size-3.5" aria-hidden="true" />
-                  <span>Editar</span>
-                </Button>
-
-                <Button
-                  type="button"
-                  tone="light"
-                  variant="ghost"
-                  size="sm"
-                  disabled={deleteClient.isPending}
-                  onClick={() => void handleDelete(client)}
-                >
-                  <Trash2 className="size-3.5 text-rust" aria-hidden="true" />
-                  <span>Eliminar</span>
-                </Button>
-              </div>
-            </article>
-          ))}
-        </Panel>
-      )}
+      <ClientsListSection
+        isLoading={isLoading}
+        isError={isError}
+        errorMessage={error instanceof Error ? error.message : null}
+        totalCount={clients.length}
+        filtered={filtered}
+        isDeleting={deleteClient.isPending}
+        onCreate={() => setFormModalState({ open: true, client: null })}
+        onHistory={setHistoryClientId}
+        onEdit={(client) => setFormModalState({ open: true, client })}
+        onDelete={(client) => void handleDelete(client)}
+      />
 
       {formModalState.open ? (
         <ClientFormModal

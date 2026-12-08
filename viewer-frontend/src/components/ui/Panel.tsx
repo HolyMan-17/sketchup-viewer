@@ -7,15 +7,15 @@ export interface PanelProps extends HTMLAttributes<HTMLDivElement> {
 }
 
 const PANEL_TONE_CLASSES = {
-  dark: 'bg-ink-900/90 text-fog-100 border-white/10 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]',
+  dark: 'bg-ink-900/95 text-fog-100 border-white/10 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]',
   light:
-    'bg-fog-100/65 text-ink-950 border-ink-900/10 shadow-[inset_0_1px_0_rgb(255_255_255/0.7)]',
+    'bg-paper/96 text-ink-950 border-ink-900/10 shadow-[inset_0_1px_0_rgb(255_255_255/0.7)]',
 } as const;
 
 export function Panel({ tone = 'dark', className, children, ...props }: PanelProps) {
   return (
     <div
-      className={cx('rounded-lg border backdrop-blur-sm', PANEL_TONE_CLASSES[tone], className)}
+      className={cx('rounded-lg border', PANEL_TONE_CLASSES[tone], className)}
       {...props}
     >
       {children}

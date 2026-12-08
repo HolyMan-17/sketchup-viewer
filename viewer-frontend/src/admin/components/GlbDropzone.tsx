@@ -171,17 +171,17 @@ export function GlbDropzone({
       ) : null}
 
       {showPreview && selectedFile ? (
-        <div className="overflow-hidden rounded-lg border border-ink-900/15 bg-blueprint">
-          <div className="flex items-center justify-between border-b border-white/10 px-3 py-1.5">
-            <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-fog-200">
+        <div className="overflow-hidden rounded-lg border border-ink-900/15 bg-[#F8F9FB]">
+          <div className="flex items-center justify-between border-b border-ink-900/10 bg-paper/90 px-3 py-1.5">
+            <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-ink-700">
               Vista previa 3D local
             </span>
-            <span className="font-mono text-[10px] text-steel-400 tabular-nums">
+            <span className="font-mono text-[10px] text-ink-600 tabular-nums">
               {formatFileSize(selectedFile.buffer.byteLength)}
             </span>
           </div>
           <div className="h-56 w-full">
-            <ModelViewer3D buffer={selectedFile.buffer} backdrop="dark" />
+            <ModelViewer3D buffer={selectedFile.buffer} backdrop="light" />
           </div>
         </div>
       ) : null}

@@ -1,4 +1,5 @@
 import {
+  approveQuoteSchema,
   createClientSchema,
   createQuoteSchema,
   extendLinkSchema,
@@ -11,7 +12,7 @@ import {
   type LinkState,
   type QuoteSummary,
 } from '@sketchup-viewer/shared';
-import type { ApiClient, ClientDetail } from './apiClient';
+import type { ApiClient } from './apiClient';
 import { ApiError } from './apiError';
 import { bytesToBase64 } from './glbCrypto';
 import {
@@ -28,6 +29,24 @@ const MOCK_ENCRYPTION_SECRET = 'proto-dev-secret-not-for-production';
 const HKDF_SALT = 'sketchup-viewer-model-v1';
 const PROTO_BLOB_SCHEME = 'proto-blob://';
 const TOKEN_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-';
+
+interface SafeParseSchema<T> {
+  safeParse: (
+    data: unknown,
+  ) =>
+    | { success: true; data: T }
+    | { success: false; error: { issues: Array<{ message: string }> } };
+}
+
+function parseInput<T>(schema: SafeParseSchema<T>, rawInput: unknown): T {
+  const result = schema.safeParse(rawInput);
+  if (!result.success) {
+    const message =
+      result.error.issues[0]?.message ?? 'Los datos ingresados no son válidos.';
+    throw new ApiError(400, 'VALIDATION_ERROR', message);
+  }
+  return result.data;
+}
 
 function generateId(): string {
   if (typeof globalThis.crypto?.randomUUID === 'function') {
@@ -108,15 +127,24 @@ export function createMockApiClient(options: MockApiClientOptions = {}): ApiClie
     return matches[0];
   }
 
+  function resolveQuoteClientName(state: ProtoState, quote: StoredQuote): string {
+    if (quote.clientId) {
+      const client = state.clients.find((c) => c.id === quote.clientId);
+      if (client) {
+        return client.name;
+      }
+    }
+    return quote.clientName ?? 'Cliente';
+  }
+
   function toQuoteSummary(state: ProtoState, quote: StoredQuote, now: number): QuoteSummary {
-    const client = state.clients.find((c) => c.id === quote.clientId);
     const model = state.models.find((m) => m.quoteId === quote.id);
     const link = latestLinkForQuote(state, quote.id);
 
     return {
       id: quote.id,
       clientId: quote.clientId,
-      clientName: client?.name ?? 'Cliente desconocido',
+      clientName: resolveQuoteClientName(state, quote),
       title: quote.title,
       quoteRef: quote.quoteRef,
       notes: quote.notes,
@@ -168,7 +196,7 @@ export function createMockApiClient(options: MockApiClientOptions = {}): ApiClie
     },
 
     async createClient(rawInput) {
-      const input = createClientSchema.parse(rawInput);
+      const input = parseInput(createClientSchema, rawInput);
       const state = ensureState();
       const now = clock();
       const client = {
@@ -185,7 +213,7 @@ export function createMockApiClient(options: MockApiClientOptions = {}): ApiClie
     },
 
     async updateClient(id, rawInput) {
-      const input = updateClientSchema.parse(rawInput);
+      const input = parseInput(updateClientSchema, rawInput);
       const state = ensureState();
       const client = state.clients.find((c) => c.id === id);
       if (!client) {
@@ -210,7 +238,7 @@ export function createMockApiClient(options: MockApiClientOptions = {}): ApiClie
         throw new ApiError(
           409,
           'CLIENT_HAS_QUOTES',
-          'No se puede eliminar un cliente con presupuestos asociados.',
+          'No se puede eliminar un cliente con presupuestos asociados. Elimina primero sus presupuestos rechazados.',
         );
       }
       state.clients.splice(index, 1);
@@ -232,7 +260,7 @@ export function createMockApiClient(options: MockApiClientOptions = {}): ApiClie
     },
 
     async initUpload(byteLength) {
-      initUploadRequestSchema.parse({ byteLength });
+      parseInput(initUploadRequestSchema, { byteLength });
       const r2Key = `models/${generateId()}.glb.enc`;
       const encKeyB64 = await deriveMockKeyB64(r2Key);
       return {
@@ -255,13 +283,19 @@ export function createMockApiClient(options: MockApiClientOptions = {}): ApiClie
     },
 
     async createQuote(rawInput) {
-      const input = createQuoteSchema.parse(rawInput);
+      const input = parseInput(createQuoteSchema, rawInput);
       const state = ensureState();
       const now = clock();
 
-      const clientExists = state.clients.some((c) => c.id === input.clientId);
-      if (!clientExists) {
-        throw new ApiError(404, 'CLIENT_NOT_FOUND', 'El cliente no existe.');
+      if (input.expiresAt <= now) {
+        throw new ApiError(400, 'INVALID_EXPIRY', 'La fecha de vigencia debe ser futura.');
+      }
+
+      if (input.clientId) {
+        const clientExists = state.clients.some((c) => c.id === input.clientId);
+        if (!clientExists) {
+          throw new ApiError(404, 'CLIENT_NOT_FOUND', 'El cliente no existe.');
+        }
       }
       if (input.quoteRef && state.quotes.some((q) => q.quoteRef === input.quoteRef)) {
         throw new ApiError(409, 'DUPLICATE_QUOTE_REF', 'La referencia del presupuesto ya existe.');
@@ -270,6 +304,7 @@ export function createMockApiClient(options: MockApiClientOptions = {}): ApiClie
       const quote: StoredQuote = {
         id: generateId(),
         clientId: input.clientId,
+        clientName: input.clientId ? null : input.clientName,
         title: input.title,
         quoteRef: input.quoteRef,
         notes: input.notes,
@@ -295,7 +330,7 @@ export function createMockApiClient(options: MockApiClientOptions = {}): ApiClie
     },
 
     async updateQuote(id, rawInput) {
-      const input = updateQuoteSchema.parse(rawInput);
+      const input = parseInput(updateQuoteSchema, rawInput);
       const state = ensureState();
       const quote = requireQuote(state, id);
 
@@ -317,7 +352,7 @@ export function createMockApiClient(options: MockApiClientOptions = {}): ApiClie
     },
 
     async replaceModel(id, rawInput) {
-      const input = replaceModelSchema.parse(rawInput);
+      const input = parseInput(replaceModelSchema, rawInput);
       const state = ensureState();
       const quote = requireQuote(state, id);
       if (quote.status === 'rejected') {
@@ -347,7 +382,7 @@ export function createMockApiClient(options: MockApiClientOptions = {}): ApiClie
     },
 
     async extendLink(id, rawInput) {
-      const input = extendLinkSchema.parse(rawInput);
+      const input = parseInput(extendLinkSchema, rawInput);
       const state = ensureState();
       const now = clock();
       const quote = requireQuote(state, id);
@@ -399,7 +434,8 @@ export function createMockApiClient(options: MockApiClientOptions = {}): ApiClie
       return toQuoteSummary(state, quote, now);
     },
 
-    async approveQuote(id) {
+    async approveQuote(id, rawInput) {
+      const input = parseInput(approveQuoteSchema, rawInput);
       const state = ensureState();
       const now = clock();
       const quote = requireQuote(state, id);
@@ -410,6 +446,35 @@ export function createMockApiClient(options: MockApiClientOptions = {}): ApiClie
           'MODEL_PURGED',
           'No se puede aprobar un presupuesto sin un modelo activo.',
         );
+      }
+
+      if (!quote.clientId) {
+        if (input?.client) {
+          const client = {
+            id: generateId(),
+            name: input.client.name,
+            phone: input.client.phone,
+            notes: input.client.notes,
+            createdAt: now,
+            updatedAt: now,
+          };
+          state.clients.push(client);
+          quote.clientId = client.id;
+          quote.clientName = null;
+        } else if (input?.clientId) {
+          const exists = state.clients.some((c) => c.id === input.clientId);
+          if (!exists) {
+            throw new ApiError(404, 'CLIENT_NOT_FOUND', 'El cliente no existe.');
+          }
+          quote.clientId = input.clientId;
+          quote.clientName = null;
+        } else {
+          throw new ApiError(
+            400,
+            'CLIENT_REGISTRATION_REQUIRED',
+            'Completa los datos del cliente para registrarlo antes de aprobar el presupuesto.',
+          );
+        }
       }
 
       quote.status = 'approved';
@@ -442,6 +507,32 @@ export function createMockApiClient(options: MockApiClientOptions = {}): ApiClie
         await blobStore.delete(r2Key);
       }
       return toQuoteSummary(state, quote, now);
+    },
+
+    async deleteQuote(id) {
+      const state = ensureState();
+      const quote = requireQuote(state, id);
+      if (quote.status !== 'rejected') {
+        throw new ApiError(
+          409,
+          'QUOTE_NOT_REJECTED',
+          'Solo se pueden eliminar presupuestos rechazados.',
+        );
+      }
+
+      const modelIndex = state.models.findIndex((m) => m.quoteId === id);
+      const r2Key = modelIndex !== -1 ? state.models[modelIndex]!.r2Key : null;
+      if (modelIndex !== -1) {
+        state.models.splice(modelIndex, 1);
+      }
+
+      state.shareLinks = state.shareLinks.filter((l) => l.quoteId !== id);
+      state.quotes = state.quotes.filter((q) => q.id !== id);
+      store.write(state);
+
+      if (r2Key) {
+        await blobStore.delete(r2Key);
+      }
     },
 
     async getPublicQuote(token) {
@@ -478,12 +569,11 @@ export function createMockApiClient(options: MockApiClientOptions = {}): ApiClie
         );
       }
 
-      const client = state.clients.find((c) => c.id === quote.clientId);
       const encKeyB64 = await deriveMockKeyB64(model.r2Key);
 
       return publicViewerResponseSchema.parse({
         title: quote.title,
-        clientName: client?.name ?? 'Cliente',
+        clientName: resolveQuoteClientName(state, quote),
         quoteRef: quote.quoteRef,
         notes: quote.notes,
         expiresAt: link.expiresAt,

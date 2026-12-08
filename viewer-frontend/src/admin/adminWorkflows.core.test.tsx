@@ -21,7 +21,7 @@ vi.mock('../components/ModelViewer3D', () => ({
       <div
         data-testid="live-preview-3d"
         data-byte-length={props.buffer.byteLength}
-        data-backdrop={props.backdrop ?? 'dark'}
+        data-backdrop={props.backdrop ?? 'light'}
       />
     );
   }),
@@ -84,12 +84,15 @@ describe('Admin UI workflows (Step 4)', () => {
     cleanup();
   });
 
-  it('creates a quote with inline new client (phone & notes), live 3D preview, >20 MiB warning, and WhatsApp share', async () => {
+  it('shows empty registered-client state, creates a full inline client, previews >20 MiB .glb, and exposes WhatsApp share', async () => {
     const user = userEvent.setup();
     renderAdminApp('/admin/quotes');
 
     expect(await screen.findByRole('heading', { name: 'Presupuestos' })).toBeInTheDocument();
     await user.click(screen.getAllByRole('button', { name: /Nuevo presupuesto/i })[0]!);
+
+    // No registered clients yet -> shows empty message & "+ Nuevo cliente" button
+    expect(screen.getByText(/No hay clientes registrados/i)).toBeInTheDocument();
 
     // Inline "+ Nuevo cliente" inside CreateQuoteForm
     await user.click(screen.getByRole('button', { name: /\+ Nuevo cliente/i }));
@@ -98,7 +101,10 @@ describe('Admin UI workflows (Step 4)', () => {
     await user.type(screen.getByLabelText(/Notas del cliente/i), 'Prefiere roble oscuro');
     await user.click(screen.getByRole('button', { name: 'Guardar cliente' }));
 
-    expect(await screen.findByDisplayValue('Carlos Méndez')).toBeInTheDocument();
+    // Registered client dropdown appears with Carlos Méndez selected
+    const clientSelect = (await screen.findByLabelText(/^Cliente$/i)) as HTMLSelectElement;
+    expect(clientSelect.tagName).toBe('SELECT');
+    expect(clientSelect.selectedOptions[0]?.textContent).toContain('Carlos Méndez');
 
     // Fill quote details
     await user.type(screen.getByLabelText(/Título del proyecto/i), 'Cocina Integral en Roble');
@@ -109,16 +115,15 @@ describe('Admin UI workflows (Step 4)', () => {
     // Select 48 horas preset
     await user.click(screen.getByRole('button', { name: '48 horas' }));
 
-    // Upload >20 MiB valid GLB to verify warning + live 3D preview
+    // Upload >20 MiB valid GLB to verify warning + live 3D preview (defaults to white/light studio)
     const largeGlb = makeGlbFile('cocina-grande.glb', 21 * 1024 * 1024);
     const fileInput = screen.getByLabelText(/Modelo 3D/i);
     fireEvent.change(fileInput, { target: { files: [largeGlb] } });
 
     expect(await screen.findByText(/Archivo grande/i)).toBeInTheDocument();
-    expect(await screen.findByTestId('live-preview-3d')).toHaveAttribute(
-      'data-byte-length',
-      String(21 * 1024 * 1024),
-    );
+    const preview = await screen.findByTestId('live-preview-3d');
+    expect(preview).toHaveAttribute('data-byte-length', String(21 * 1024 * 1024));
+    expect(preview).toHaveAttribute('data-backdrop', 'light');
 
     await user.click(screen.getByRole('button', { name: 'Crear presupuesto' }));
 
@@ -135,7 +140,55 @@ describe('Admin UI workflows (Step 4)', () => {
     expect(waLink).toHaveAttribute('href', expect.stringMatching(/^https:\/\/wa\.me\/584145550199\?text=/));
   });
 
-  it('manages full quote lifecycle in QuoteDetailModal: edit metadata, replace .glb keeping token, revoke/extend link, approve, and reject', async () => {
+  it('creates an unregistered quick quote without adding to clients, then registers the client upon approval', async () => {
+    const user = userEvent.setup();
+    const { apiClient } = renderAdminApp('/admin/quotes');
+
+    expect(await screen.findByRole('heading', { name: 'Presupuestos' })).toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: /Nuevo presupuesto/i })[0]!);
+
+    // Toggle unregistered quick-quote mode ("No registrar cliente")
+    await user.click(screen.getByLabelText(/No registrar cliente/i));
+    await user.type(screen.getByLabelText(/Nombre del cliente/i), 'Ana Morales');
+    await user.type(screen.getByLabelText(/Título del proyecto/i), 'Escritorio Minimalista');
+    const glb = makeGlbFile('escritorio.glb', 128);
+    fireEvent.change(screen.getByLabelText(/Modelo 3D/i), { target: { files: [glb] } });
+    expect(await screen.findByText('escritorio.glb')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Crear presupuesto' }));
+    expect(await screen.findByText('Escritorio Minimalista')).toBeInTheDocument();
+
+    // Client was NOT registered persistently
+    expect(await apiClient.listClients()).toHaveLength(0);
+
+    // Open QuoteDetailModal -> shows unregistered badge -> clicking Approve prompts for client registration
+    await user.click(screen.getByRole('button', { name: /Gestionar/i }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/Cliente sin registrar/i)).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: /Aprobar presupuesto/i }));
+    expect(within(dialog).getByText(/Registrar cliente para aprobar/i)).toBeInTheDocument();
+    expect(within(dialog).getByDisplayValue('Ana Morales')).toBeInTheDocument();
+
+    await user.type(within(dialog).getByLabelText(/Teléfono \(WhatsApp\)/i), '+58 412-999-8877');
+    await user.type(within(dialog).getByLabelText(/Notas del cliente/i), 'Entrega en planta baja');
+    await user.click(within(dialog).getByRole('button', { name: /Registrar y aprobar/i }));
+
+    expect(await within(dialog).findByText(/Modelo conservado/i)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Cliente sin registrar/i)).not.toBeInTheDocument();
+
+    // Client is now persisted in /admin/clients and linked to the approved quote
+    const clients = await apiClient.listClients();
+    expect(clients).toHaveLength(1);
+    expect(clients[0]).toMatchObject({
+      name: 'Ana Morales',
+      phone: '+58 412-999-8877',
+      notes: 'Entrega en planta baja',
+      quoteCount: 1,
+    });
+  });
+
+  it('manages full quote lifecycle in QuoteDetailModal: edit metadata, replace .glb keeping token, revoke/extend link, approve, reject, and delete rejected quote to allow client cleanup', async () => {
     const user = userEvent.setup();
     const apiClient = createMockApiClient({
       storage: createMemoryStorage(),
@@ -152,6 +205,7 @@ describe('Admin UI workflows (Step 4)', () => {
     await apiClient.uploadEncryptedBlob(init.uploadUrl, new ArrayBuffer(128));
     const quote = await apiClient.createQuote({
       clientId: client.id,
+      clientName: null,
       title: 'Biblioteca Nogal',
       quoteRef: 'LC-2026-200',
       notes: 'Notas iniciales',
@@ -190,7 +244,7 @@ describe('Admin UI workflows (Step 4)', () => {
     await user.click(within(dialog).getByRole('button', { name: /Extender \/ reabrir/i }));
     expect(await within(dialog).findByText('ENLACE ACTIVO')).toBeInTheDocument();
 
-    // 4. Approve quote -> retained badge visible
+    // 4. Approve quote -> retained badge visible (registered client approves immediately)
     await user.click(within(dialog).getByRole('button', { name: /Aprobar presupuesto/i }));
     expect(await within(dialog).findByText(/Modelo conservado/i)).toBeInTheDocument();
 
@@ -202,6 +256,18 @@ describe('Admin UI workflows (Step 4)', () => {
     const rejected = await apiClient.getQuote(quote.id);
     expect(rejected.status).toBe('rejected');
     expect(rejected.hasModel).toBe(false);
+
+    // 6. Clean up rejected quote permanently -> modal closes & quote disappears
+    await user.click(within(dialog).getByRole('button', { name: /Eliminar presupuesto/i }));
+    await user.click(within(dialog).getByRole('button', { name: /Confirmar eliminación/i }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(await apiClient.listQuotes()).toHaveLength(0);
+
+    // Client Sofía Rojas can now be deleted cleanly
+    await apiClient.deleteClient(client.id);
+    expect(await apiClient.listClients()).toHaveLength(0);
   });
 
   it('supports client CRUD, search, quote history, and blocks deleting clients with quotes on ClientsPage', async () => {
@@ -221,6 +287,7 @@ describe('Admin UI workflows (Step 4)', () => {
     await apiClient.uploadEncryptedBlob(init.uploadUrl, new ArrayBuffer(64));
     await apiClient.createQuote({
       clientId: withQuote.id,
+      clientName: null,
       title: 'Vestier Principal',
       quoteRef: null,
       notes: null,

@@ -1,4 +1,5 @@
 import type {
+  ApproveQuoteInput,
   ClientSummary,
   CreateClientInput,
   CreateQuoteInput,
@@ -40,8 +41,9 @@ export interface ApiClient {
   replaceModel: (id: string, input: ReplaceModelInput) => Promise<QuoteSummary>;
   extendLink: (id: string, input: ExtendLinkInput) => Promise<QuoteSummary>;
   revokeLink: (id: string) => Promise<QuoteSummary>;
-  approveQuote: (id: string) => Promise<QuoteSummary>;
+  approveQuote: (id: string, input?: ApproveQuoteInput) => Promise<QuoteSummary>;
   rejectQuote: (id: string) => Promise<QuoteSummary>;
+  deleteQuote: (id: string) => Promise<void>;
   getPublicQuote: (token: string) => Promise<PublicViewerResponse>;
   downloadEncryptedBlob: (url: string, onProgress?: (pct: number) => void) => Promise<ArrayBuffer>;
 }
@@ -109,7 +111,12 @@ export function createHttpApiClient(baseUrl: string, getToken?: TokenProvider): 
       return undefined as T;
     }
 
-    return (await response.json()) as T;
+    const text = await response.text();
+    if (!text) {
+      return undefined as T;
+    }
+
+    return JSON.parse(text) as T;
   }
 
   return {
@@ -168,13 +175,18 @@ export function createHttpApiClient(baseUrl: string, getToken?: TokenProvider): 
       requestJson<QuoteSummary>(`/api/admin/quotes/${encodeURIComponent(id)}/link/revoke`, {
         method: 'POST',
       }),
-    approveQuote: (id) =>
+    approveQuote: (id, input) =>
       requestJson<QuoteSummary>(`/api/admin/quotes/${encodeURIComponent(id)}/approve`, {
         method: 'POST',
+        ...(input ? { body: JSON.stringify(input) } : {}),
       }),
     rejectQuote: (id) =>
       requestJson<QuoteSummary>(`/api/admin/quotes/${encodeURIComponent(id)}/reject`, {
         method: 'POST',
+      }),
+    deleteQuote: (id) =>
+      requestJson<void>(`/api/admin/quotes/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
       }),
     getPublicQuote: (token) =>
       requestJson<PublicViewerResponse>(
