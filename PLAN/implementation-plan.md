@@ -1,14 +1,14 @@
 # Implementation Plan: 3D Woodwork Quote Viewer
 
 > Follow [`agent.md`](../agent.md) and all documents in [`guidelines/`](../guidelines/) at every step.
-> Every step follows strict **TDD (Red -> Green -> Refactor)**, uses **Core** (`*.core.test.*`) vs. **Temporary** (`*.temp.test.*`) tests with mandatory cleanup, converts every bug into a permanent Core test, and concludes with an independent **Verification Agent Gate** before moving on.
+> Every step follows strict **TDD (Red -> Green -> Refactor)**, uses **Core** (`*.core.test.*` / `*.core.spec.*`) vs. **Temporary** (`*.temp.test.*` / `*.temp.spec.*`) tests with mandatory cleanup, converts every bug into a permanent Core test, runs Playwright UI E2E (`pnpm test:e2e`) and React Doctor (`pnpm react:doctor`) on UI steps, and concludes with an independent **Verification Agent Gate** before moving on.
 
 ---
 
 ## 1. System Overview & Target Layout
 
-- **Frontend (`apps/web`):** React + Vite + TypeScript + Tailwind CSS + Three.js (`GLTFLoader`, `DRACOLoader`, `OrbitControls`, `RoomEnvironment`), deployed to **Cloudflare Pages** (`quotes.<domain>`). Clerk (`@clerk/react`) is lazy-loaded ONLY on `/admin/*` and `/sign-in`. Built **first** (with a dev-only pluggable `VITE_API_MODE=mock` adapter behind the typed `ApiClient`) so UI/UX and 3D interactions can be shaped before wiring Express.js.
-- **Backend (`apps/api`):** Node.js 22 + **Express** + TypeScript + `@clerk/express` + `cors` + `helmet` + `express-rate-limit` + Zod + SQLite (`better-sqlite3`, WAL mode, `PRAGMA foreign_keys = ON`) + Drizzle ORM, deployed as a **standalone Docker Compose container** on the VPS (`127.0.0.1:4100`) behind an isolated **Nginx** `server` block (`api.quotes.<domain>`).
+- **Frontend (`viewer-frontend`):** React + Vite + TypeScript + Tailwind CSS + Three.js (`GLTFLoader`, `DRACOLoader`, `OrbitControls`, `RoomEnvironment`), deployed to **Cloudflare Pages** (`quotes.<domain>`). Clerk (`@clerk/react`) is lazy-loaded ONLY on `/admin/*` and `/sign-in`. Built **first** (with a dev-only pluggable `VITE_API_MODE=mock` adapter behind the typed `ApiClient`) so UI/UX and 3D interactions can be shaped before wiring Express.js.
+- **Backend (`viewer-backend`):** Node.js 22 + **Express** + TypeScript + `@clerk/express` + `cors` + `helmet` + `express-rate-limit` + Zod + SQLite (`better-sqlite3`, WAL mode, `PRAGMA foreign_keys = ON`) + Drizzle ORM, deployed as a **standalone Docker Compose container** on the VPS (`127.0.0.1:4100`) behind an isolated **Nginx** `server` block (`api.quotes.<domain>`).
 - **Storage & Encryption:** **Cloudflare R2** storing client-side **AES-256-GCM encrypted** `.glb` blobs (`[12-byte IV || ciphertext]`). Keys are derived on demand via **`HKDF-SHA256(MODEL_ENCRYPTION_SECRET, r2_key)`** (zero keys stored in SQLite). Direct browser <-> R2 uploads/downloads keep VPS bandwidth at zero.
 
 ```text
@@ -21,9 +21,8 @@ sketchup-viewer/
 │   ├── database-and-api.md
 │   ├── testing-and-verification.md
 │   └── frontend-and-3d.md
-├── apps/
-│   ├── api/
-│   └── web/
+├── viewer-frontend/
+├── viewer-backend/
 ├── packages/
 │   └── shared/
 ├── deploy/
@@ -42,10 +41,10 @@ sketchup-viewer/
 ## Phase A — Workspace & Shared Contracts
 
 ### Step 0: Workspace, Test Harness & Shared Contracts
-- **Objective:** Initialize the pnpm monorepo (`apps/api`, `apps/web`, `packages/shared`), strict TypeScript configuration, Vitest multi-class test scripts (`test:core`, `test:temp`, `test:all`, `check:no-temp-tests`), and shared Zod DTOs/constants (`MAX_MODEL_BYTES = 52_428_800`, quote statuses, expiry defaults, public viewer response DTO `{ title, clientName, quoteRef, notes, expiresAt, downloadUrl, encKeyB64 }`).
+- **Objective:** Initialize the pnpm monorepo (`viewer-backend`, `viewer-frontend`, `packages/shared`), strict TypeScript configuration, Vitest multi-class test scripts (`test:core`, `test:temp`, `test:all`, `check:no-temp-tests`), UI verification scripts (`test:e2e`, `react:doctor` wired for `viewer-frontend` in Step 1), and shared Zod DTOs/constants (`MAX_MODEL_BYTES = 52_428_800`, quote statuses, expiry defaults, public viewer response DTO `{ title, clientName, quoteRef, notes, expiresAt, downloadUrl, encKeyB64 }`).
 - **Files / Modules:**
   - `package.json`, `pnpm-workspace.yaml`, `tsconfig.base.json`, `.gitignore`
-  - `scripts/check-no-temp-tests.mjs` (fails with non-zero exit if any `*.temp.test.*` file exists)
+  - `scripts/check-no-temp-tests.mjs` (fails with non-zero exit if any `*.temp.test.*` or `*.temp.spec.*` file exists)
   - `packages/shared/package.json`, `packages/shared/src/constants.ts`, `packages/shared/src/schemas.ts`, `packages/shared/src/index.ts`
   - `packages/shared/src/schemas.core.test.ts`
 - **Core Tests (TDD First):**
@@ -61,20 +60,21 @@ sketchup-viewer/
 
 ---
 
-## Phase B — Frontend First (`apps/web`)
+## Phase B — Frontend First (`viewer-frontend`)
 
 ### Step 1: Frontend Foundation, Lazy Clerk Boundary, Browser Crypto/GLB Utils & Pluggable API Client
-- **Objective:** Scaffold `apps/web` (Vite + React + Tailwind + React Router), WhatsApp static OG tags, Cloudflare Pages `_redirects`, lazy-loaded Clerk admin shell (strictly absent from public viewer chunks), `.glb` magic-byte validator, Web Crypto AES-256-GCM encrypt/decrypt + streaming progress utilities, and a typed `ApiClient` interface with an in-memory mock adapter (`VITE_API_MODE=mock`) for interactive frontend-first development before Express is wired.
+- **Objective:** Scaffold `viewer-frontend` (Vite + React + Tailwind + React Router), WhatsApp static OG tags, Cloudflare Pages `_redirects`, lazy-loaded Clerk admin shell (strictly absent from public viewer chunks), `.glb` magic-byte validator, Web Crypto AES-256-GCM encrypt/decrypt + streaming progress utilities, and a typed `ApiClient` interface with an in-memory mock adapter (`VITE_API_MODE=mock`) for interactive frontend-first development before Express is wired.
 - **Files / Modules:**
-  - `apps/web/package.json`, `apps/web/vite.config.ts`, `apps/web/index.html`, `apps/web/public/_redirects`
-  - `apps/web/public/og-preview.png` (or static branded shop OG asset)
-  - `apps/web/public/draco/*` (self-hosted Draco decoders copied from `three/examples/jsm/libs/draco/`)
-  - `apps/web/src/App.tsx`, `apps/web/src/admin/AdminRoot.tsx` (lazy boundary mounting `<ClerkProvider>`)
-  - `apps/web/src/lib/glbCrypto.ts` (magic-byte `"glTF"` check, 50 MiB limit, >20 MiB warning flag, AES-GCM encrypt/decrypt with 12B IV prefix, streaming fetch with progress callback)
-  - `apps/web/src/lib/apiClient.ts` (`ApiClient` contract + HTTP implementation)
-  - `apps/web/src/lib/mockApiClient.ts` (dev-only `VITE_API_MODE=mock` in-memory implementation supporting clients, quotes, encrypted `.glb` upload/download simulation, expiry, approve/reject)
-  - `apps/web/src/lib/glbCrypto.core.test.ts`
-  - `apps/web/src/routes.core.test.tsx`
+  - `viewer-frontend/package.json`, `viewer-frontend/vite.config.ts`, `viewer-frontend/playwright.config.ts`, `viewer-frontend/index.html`, `viewer-frontend/public/_redirects`
+  - `viewer-frontend/public/og-preview.png` (or static branded shop OG asset)
+  - `viewer-frontend/public/draco/*` (self-hosted Draco decoders copied from `three/examples/jsm/libs/draco/`)
+  - `viewer-frontend/src/App.tsx`, `viewer-frontend/src/admin/AdminRoot.tsx` (lazy boundary mounting `<ClerkProvider>`)
+  - `viewer-frontend/src/lib/glbCrypto.ts` (magic-byte `"glTF"` check, 50 MiB limit, >20 MiB warning flag, AES-GCM encrypt/decrypt with 12B IV prefix, streaming fetch with progress callback)
+  - `viewer-frontend/src/lib/apiClient.ts` (`ApiClient` contract + HTTP implementation)
+  - `viewer-frontend/src/lib/mockApiClient.ts` (dev-only `VITE_API_MODE=mock` in-memory implementation supporting clients, quotes, encrypted `.glb` upload/download simulation, expiry, approve/reject)
+  - `viewer-frontend/src/lib/glbCrypto.core.test.ts`
+  - `viewer-frontend/src/routes.core.test.tsx`
+  - `viewer-frontend/e2e/routes.core.spec.ts` (Playwright smoke check verifying `/v/:token` loads with zero Clerk network requests and zero uncaught page errors)
 - **Core Tests (TDD First):**
   - `glbCrypto.core.test.ts`:
     - Accepts valid `"glTF"` magic-byte buffer `<= 52_428_800` bytes; flags `isLargeMobileWarning: true` when `> 20 MiB`.
@@ -82,20 +82,23 @@ sketchup-viewer/
     - Encrypts `.glb` bytes (`[12B IV || ciphertext]`) and decrypts back identically using Web Crypto; rejects corrupted ciphertext or wrong key.
     - Verifies streaming fetch reader reports monotonic `0..100` progress and uses `cache: 'no-store'`.
   - `routes.core.test.tsx`: renders `/v/:token` without mounting `ClerkProvider` or calling Clerk hooks; renders `/admin/*` inside lazy `AdminRoot`; verifies `mockApiClient` satisfies the `ApiClient` contract.
-- **Temporary Tests & Cleanup:** Clean up all `*.temp.test.ts(x)` files.
+  - `routes.core.spec.ts` (Playwright): verifies `/v/:token` renders cleanly in a real browser with zero Clerk network requests, while `/admin` routes mount the lazy admin shell.
+- **Temporary Tests & Cleanup:** Clean up all `*.temp.test.ts(x)` and `*.temp.spec.ts` files.
 - **Acceptance Criteria:**
   - Production `vite build` places `@clerk/*` strictly in lazy admin chunk(s) and NOT in the entry/public viewer bundle.
-  - Self-hosted Draco decoder files exist in `apps/web/public/draco/`.
-- **Verification Agent Gate:** Separate verification agent inspects `vite build` output manifest (`dist/`) to prove zero Clerk code in public entry chunks, checks `index.html` OG tags & `_redirects`, and runs `pnpm test:core && pnpm check:no-temp-tests && pnpm typecheck && pnpm build`.
+  - Self-hosted Draco decoder files exist in `viewer-frontend/public/draco/`.
+  - `pnpm test:e2e` and `pnpm react:doctor` (targeting `viewer-frontend`) pass cleanly with zero errors.
+- **Verification Agent Gate:** Separate verification agent inspects `vite build` output manifest (`dist/`) to prove zero Clerk code in public entry chunks, checks `index.html` OG tags & `_redirects`, and runs `pnpm test:core && pnpm test:e2e && pnpm react:doctor && pnpm check:no-temp-tests && pnpm typecheck && pnpm build`.
 
 ---
 
 ### Step 2: Reusable Three.js `<ModelViewer3D />` Component
 - **Objective:** Build the wood-focused, mobile-first & desktop-grade `<ModelViewer3D />` component used identically by Admin Live Preview and Public Client Viewer.
 - **Files / Modules:**
-  - `apps/web/src/components/ModelViewer3D.tsx`
-  - `apps/web/src/components/three/sceneSetup.ts` (`RoomEnvironment`, shadow floor, `Box3` auto-centering & camera fit, disposal helper)
-  - `apps/web/src/components/ModelViewer3D.core.test.tsx`
+  - `viewer-frontend/src/components/ModelViewer3D.tsx`
+  - `viewer-frontend/src/components/three/sceneSetup.ts` (`RoomEnvironment`, shadow floor, `Box3` auto-centering & camera fit, disposal helper)
+  - `viewer-frontend/src/components/ModelViewer3D.core.test.tsx`
+  - `viewer-frontend/e2e/modelViewer3D.core.spec.ts` (Playwright check for canvas render, right-click context-menu blocking, backdrop toggle, keyboard shortcuts, and zero download/dimension overlays)
 - **Core Tests (TDD First):**
   - `ModelViewer3D.core.test.tsx` (with clean Three.js/WebGL mock in test environment):
     - Parses in-memory `ArrayBuffer` via `GLTFLoader.parse` + self-hosted `DRACOLoader` path `/draco/`.
@@ -106,21 +109,23 @@ sketchup-viewer/
     - Disposes every `BufferGeometry`, `Material`, `Texture`, `PMREMGenerator` render target, `OrbitControls`, and `WebGLRenderer` on unmount or buffer change.
     - Handles `webglcontextlost` gracefully with visible recovery message.
     - Asserts ZERO download buttons, ZERO export links, and ZERO dimension/measurement overlays exist in DOM.
-- **Temporary Tests & Cleanup:** Clean up any `*.temp.test.tsx` files.
+  - `modelViewer3D.core.spec.ts` (Playwright): verifies real-browser `<canvas>` rendering, `touch-action: none` / `overscroll-behavior: none` CSS, context-menu suppression, and zero console/page errors.
+- **Temporary Tests & Cleanup:** Clean up any `*.temp.test.tsx` and `*.temp.spec.ts` files.
 - **Acceptance Criteria:**
   - Touch styles enforce `touch-action: none`, `overscroll-behavior: none`, `user-select: none`.
   - Clean unmount leaves zero animation loops or leaked listeners.
-- **Verification Agent Gate:** Separate verification agent audits Three.js disposal logic, verifies no dimensions/downloads exist anywhere, and runs `pnpm test:core && pnpm check:no-temp-tests && pnpm typecheck`.
+- **Verification Agent Gate:** Separate verification agent audits Three.js disposal logic, verifies no dimensions/downloads exist anywhere, and runs `pnpm test:core && pnpm test:e2e && pnpm react:doctor && pnpm check:no-temp-tests && pnpm typecheck`.
 
 ---
 
 ### Step 3: Public Client Viewer Page (`/v/:token`) & Expired Fallback
 - **Objective:** Build the mobile-first WhatsApp & desktop client experience at `/v/:token`: fetch metadata, stream encrypted blob from storage URL with progress indicator, decrypt in memory, render `<ModelViewer3D />` with minimal HUD, and render the branded Expired/Rejected/Unavailable view.
 - **Files / Modules:**
-  - `apps/web/src/pages/PublicViewerPage.tsx`
-  - `apps/web/src/components/ViewerHud.tsx` (minimal HUD: shop brand, Expiry Countdown, Project Title, Client Name, Quote Ref, Notes; mobile bottom collapsed pill vs. desktop bottom-left card; `44x44px` controls: Reset View, Light/Dark, Fullscreen where supported; auto-dismissing gesture hint)
-  - `apps/web/src/components/LinkUnavailableView.tsx` (branded expired/revoked/rejected/404 page with shop contact/WhatsApp CTA)
-  - `apps/web/src/pages/PublicViewerPage.core.test.tsx`
+  - `viewer-frontend/src/pages/PublicViewerPage.tsx`
+  - `viewer-frontend/src/components/ViewerHud.tsx` (minimal HUD: shop brand, Expiry Countdown, Project Title, Client Name, Quote Ref, Notes; mobile bottom collapsed pill vs. desktop bottom-left card; `44x44px` controls: Reset View, Light/Dark, Fullscreen where supported; auto-dismissing gesture hint)
+  - `viewer-frontend/src/components/LinkUnavailableView.tsx` (branded expired/revoked/rejected/404 page with shop contact/WhatsApp CTA)
+  - `viewer-frontend/src/pages/PublicViewerPage.core.test.tsx`
+  - `viewer-frontend/e2e/publicViewer.core.spec.ts` (Playwright E2E across `390x844` mobile touch and `1280x800` desktop viewports)
 - **Core Tests (TDD First):**
   - `PublicViewerPage.core.test.tsx`:
     - Displays download progress, decrypts encrypted payload in memory, and passes decrypted `.glb` bytes to `<ModelViewer3D />`.
@@ -129,26 +134,28 @@ sketchup-viewer/
     - Desktop shortcuts (`R`, `F`, `I`) trigger camera reset, fullscreen (when `fullscreenEnabled`), and info toggle.
     - Expired (`410`) and invalid (`404`) responses render `<LinkUnavailableView />` without attempting R2 fetch or crashing.
     - Strictly asserts ZERO dimensions/measurements and ZERO download controls in rendered DOM.
-- **Temporary Tests & Cleanup:** Clean up all `*.temp.test.tsx` files.
+  - `publicViewer.core.spec.ts` (Playwright): verifies mobile (`390x844`) collapsed pill & `44x44px` hit targets, desktop (`1280x800`) HUD & shortcuts, zero Clerk network requests, and `404`/`410` unavailable fallback in a real browser.
+- **Temporary Tests & Cleanup:** Clean up all `*.temp.test.tsx` and `*.temp.spec.ts` files.
 - **Acceptance Criteria:**
   - Root viewer container uses `h-[100dvh]`, safe-area padding, and `overscroll-behavior: none`.
   - Live countdown flips cleanly to unavailable state if the link expires while open.
-- **Verification Agent Gate:** Separate verification agent reviews mobile responsiveness, HUD field completeness, absence of forbidden features, and runs `pnpm test:core && pnpm check:no-temp-tests && pnpm typecheck && pnpm build`.
+- **Verification Agent Gate:** Separate verification agent reviews mobile responsiveness, HUD field completeness, absence of forbidden features, and runs `pnpm test:core && pnpm test:e2e && pnpm react:doctor && pnpm check:no-temp-tests && pnpm typecheck && pnpm build`.
 
 ---
 
 ### Step 4: Admin UI (Clerk Sign-In, Clients, Quotes, Revisions & WhatsApp Share)
 - **Objective:** Build the complete lazy-loaded Admin Portal (`/sign-in`, `/admin/quotes`, `/admin/clients`) supporting client directory management, quote creation with inline "+ New Client" & live 3D `.glb` preview, `.glb` replacement (revisions), link extension/re-opening/revocation, Approve/Reject actions, and 1-tap direct WhatsApp share (`wa.me/<phone>?text=...`). At completion of Step 4, the full frontend is interactive against the mock adapter for UI/UX review before shaping Express.js.
 - **Files / Modules:**
-  - `apps/web/src/admin/AdminLayout.tsx`
-  - `apps/web/src/admin/SignInPage.tsx`
-  - `apps/web/src/admin/ClientsPage.tsx`
-  - `apps/web/src/admin/QuotesPage.tsx`
-  - `apps/web/src/admin/components/CreateQuoteModal.tsx` (drag/drop `.glb`, >20 MiB soft warning, live `<ModelViewer3D />` preview, inline client creator, expiry presets `24h / 48h / 7d / 30d` + custom datetime)
-  - `apps/web/src/admin/components/QuoteDetailModal.tsx` (edit metadata, replace `.glb`, extend/re-open/revoke link, Approve, Reject with confirmation, Copy URL, WhatsApp share)
-  - `apps/web/src/lib/whatsapp.ts` (phone sanitizer + `wa.me` URL builder)
-  - `apps/web/src/lib/whatsapp.core.test.ts`
-  - `apps/web/src/admin/adminWorkflows.core.test.tsx`
+  - `viewer-frontend/src/admin/AdminLayout.tsx`
+  - `viewer-frontend/src/admin/SignInPage.tsx`
+  - `viewer-frontend/src/admin/ClientsPage.tsx`
+  - `viewer-frontend/src/admin/QuotesPage.tsx`
+  - `viewer-frontend/src/admin/components/CreateQuoteModal.tsx` (drag/drop `.glb`, >20 MiB soft warning, live `<ModelViewer3D />` preview, inline client creator, expiry presets `24h / 48h / 7d / 30d` + custom datetime)
+  - `viewer-frontend/src/admin/components/QuoteDetailModal.tsx` (edit metadata, replace `.glb`, extend/re-open/revoke link, Approve, Reject with confirmation, Copy URL, WhatsApp share)
+  - `viewer-frontend/src/lib/whatsapp.ts` (phone sanitizer + `wa.me` URL builder)
+  - `viewer-frontend/src/lib/whatsapp.core.test.ts`
+  - `viewer-frontend/src/admin/adminWorkflows.core.test.tsx`
+  - `viewer-frontend/e2e/adminWorkflows.core.spec.ts` (Playwright E2E against `VITE_API_MODE=mock` covering client creation/edit, quote creation + live preview, `.glb` replacement, link extend/revoke, Approve/Reject, and WhatsApp share URL)
 - **Core Tests (TDD First):**
   - `whatsapp.core.test.ts`: phone normalization (strips spaces/dashes/parens, handles `+`), builds `https://wa.me/<digits>?text=...` when phone exists and `https://wa.me/?text=...` fallback when null, encodes client name, title, share URL, and expiry cleanly.
   - `adminWorkflows.core.test.tsx`:
@@ -157,24 +164,26 @@ sketchup-viewer/
     - Replace `.glb` on existing quote retains same URL and updates preview.
     - Extend/re-open expired link, Approve quote (shows retained badge), Reject quote (updates status to `rejected` and shows model purged state).
     - Clients page lists clients, allows editing, and blocks deleting clients with existing quotes cleanly.
-- **Temporary Tests & Cleanup:** Clean up all `*.temp.test.ts(x)` files.
+  - `adminWorkflows.core.spec.ts` (Playwright): executes the interactive admin flows in a real browser against `VITE_API_MODE=mock` and verifies zero uncaught errors.
+- **Temporary Tests & Cleanup:** Clean up all `*.temp.test.ts(x)` and `*.temp.spec.ts` files.
 - **Acceptance Criteria:**
   - All admin API calls attach Clerk Bearer JWT from `useAuth().getToken()` (when running against real API mode).
   - Public `/v/:token` bundle remains completely isolated from `@clerk/react`.
-- **Verification Agent Gate:** Separate verification agent checks bundle split again, tests admin state flows, and runs `pnpm test:core && pnpm check:no-temp-tests && pnpm typecheck && pnpm build`.
+  - `pnpm test:e2e` and `pnpm react:doctor` pass cleanly across `viewer-frontend`.
+- **Verification Agent Gate:** Separate verification agent checks bundle split again, tests admin state flows, and runs `pnpm test:core && pnpm test:e2e && pnpm react:doctor && pnpm check:no-temp-tests && pnpm typecheck && pnpm build`.
 
 ---
 
-## Phase C — Express.js Backend & SQLite (`apps/api`)
+## Phase C — Express.js Backend & SQLite (`viewer-backend`)
 
 ### Step 5: SQLite Database, Drizzle Schema & Migrations
 - **Objective:** Implement the exact 5-table SQLite schema (`users`, `clients`, `quotes`, `models`, `share_links`), initial SQL migration, connection factory enforcing WAL + `PRAGMA foreign_keys = ON`, and `:memory:` test DB helper.
 - **Files / Modules:**
-  - `apps/api/package.json`, `apps/api/drizzle.config.ts`
-  - `apps/api/src/db/schema.ts`
-  - `apps/api/src/db/migrations/0001_initial.sql`
-  - `apps/api/src/db/client.ts` (connection & migration runner)
-  - `apps/api/src/db/schema.core.test.ts`
+  - `viewer-backend/package.json`, `viewer-backend/drizzle.config.ts`
+  - `viewer-backend/src/db/schema.ts`
+  - `viewer-backend/src/db/migrations/0001_initial.sql`
+  - `viewer-backend/src/db/client.ts` (connection & migration runner)
+  - `viewer-backend/src/db/schema.core.test.ts`
 - **Core Tests (TDD First):**
   - `schema.core.test.ts`: tests against a fresh `:memory:` DB migrated via `0001_initial.sql`:
     - Verifies exact table names and column sets (asserting no unauthorized columns exist).
@@ -194,13 +203,13 @@ sketchup-viewer/
 ### Step 6: HKDF Crypto & Storage Adapters (R2 + Local Dev + Memory)
 - **Objective:** Implement backend HKDF-SHA256 key derivation (`MODEL_ENCRYPTION_SECRET` + `r2_key`), Node Web Crypto/native AES-256-GCM test helper matching browser `[12-byte IV || ciphertext]` format, and `ModelStorage` adapters for Cloudflare R2 (`@aws-sdk/client-s3`) plus local filesystem / in-memory adapters.
 - **Files / Modules:**
-  - `apps/api/src/crypto/hkdf.ts`
-  - `apps/api/src/storage/types.ts` (`ModelStorage` interface)
-  - `apps/api/src/storage/r2Storage.ts` (presigned PUT/GET with 300s/60s TTL & size checks `<= 52_428_800 + 28`, delete handling `NoSuchKey`)
-  - `apps/api/src/storage/localStorage.ts` (signed HMAC local dev URLs + disk storage for offline dev)
-  - `apps/api/src/storage/memoryStorage.ts` (deterministic test double)
-  - `apps/api/src/crypto/hkdf.core.test.ts`
-  - `apps/api/src/storage/storage.core.test.ts`
+  - `viewer-backend/src/crypto/hkdf.ts`
+  - `viewer-backend/src/storage/types.ts` (`ModelStorage` interface)
+  - `viewer-backend/src/storage/r2Storage.ts` (presigned PUT/GET with 300s/60s TTL & size checks `<= 52_428_800 + 28`, delete handling `NoSuchKey`)
+  - `viewer-backend/src/storage/localStorage.ts` (signed HMAC local dev URLs + disk storage for offline dev)
+  - `viewer-backend/src/storage/memoryStorage.ts` (deterministic test double)
+  - `viewer-backend/src/crypto/hkdf.core.test.ts`
+  - `viewer-backend/src/storage/storage.core.test.ts`
 - **Core Tests (TDD First):**
   - `hkdf.core.test.ts`: deterministic 32-byte key derivation per `r2_key`, distinct keys for distinct `r2_key`s, distinct keys for distinct secrets, full AES-256-GCM encrypt/decrypt round-trip with `[12B IV || ciphertext]`, failure on tampered ciphertext or wrong `r2_key`.
   - `storage.core.test.ts`: verifies presigned PUT/GET TTL contracts, `NoSuchKey` idempotency on `deleteObject`, local filesystem storage round-trip + traversal protection (rejecting `..` keys), and R2 client command construction (mocked S3 signer).
@@ -215,14 +224,14 @@ sketchup-viewer/
 ### Step 7: Express API Foundation & `@clerk/express` Auth Middleware
 - **Objective:** Build `createApp(deps)` in Express with `helmet`, strict `cors`, JSON body limit (`128kb`), `/api/health`, consistent Zod error handling, and Clerk admin auth middleware (`@clerk/express` + `ALLOWED_ADMIN_USER_IDS` + auto-provisioning into SQLite `users`).
 - **Files / Modules:**
-  - `apps/api/src/config/env.ts` (Zod-parsed env config)
-  - `apps/api/src/app.ts` (`createApp(deps)` factory)
-  - `apps/api/src/server.ts` (entrypoint binding `127.0.0.1:PORT`)
-  - `apps/api/src/middleware/errorHandler.ts`
-  - `apps/api/src/middleware/requireAdmin.ts`
-  - `apps/api/src/routes/health.ts`
-  - `apps/api/src/routes/adminMe.ts` (`GET /api/admin/me`)
-  - `apps/api/src/middleware/auth.core.test.ts`
+  - `viewer-backend/src/config/env.ts` (Zod-parsed env config)
+  - `viewer-backend/src/app.ts` (`createApp(deps)` factory)
+  - `viewer-backend/src/server.ts` (entrypoint binding `127.0.0.1:PORT`)
+  - `viewer-backend/src/middleware/errorHandler.ts`
+  - `viewer-backend/src/middleware/requireAdmin.ts`
+  - `viewer-backend/src/routes/health.ts`
+  - `viewer-backend/src/routes/adminMe.ts` (`GET /api/admin/me`)
+  - `viewer-backend/src/middleware/auth.core.test.ts`
 - **Core Tests (TDD First):**
   - `auth.core.test.ts` (Supertest against `createApp`):
     - `/api/health` returns `200 { ok: true }` and checks SQLite connectivity.
@@ -243,9 +252,9 @@ sketchup-viewer/
 ### Step 8: Admin Clients Directory API (`/api/admin/clients`)
 - **Objective:** Implement CRUD + search + client quote history listing for `clients` matching the frontend `ApiClient` contract.
 - **Files / Modules:**
-  - `apps/api/src/routes/adminClients.ts`
-  - `apps/api/src/services/clientService.ts`
-  - `apps/api/src/routes/adminClients.core.test.ts`
+  - `viewer-backend/src/routes/adminClients.ts`
+  - `viewer-backend/src/services/clientService.ts`
+  - `viewer-backend/src/routes/adminClients.core.test.ts`
 - **Core Tests (TDD First):**
   - Create client (with optional `phone` and `notes`, normalizing blank strings to `null`).
   - Reject invalid payloads (`400`) and unauthenticated callers (`401`).
@@ -263,10 +272,10 @@ sketchup-viewer/
 ### Step 9: Admin Quotes, Models & Share Links API
 - **Objective:** Implement the full admin backend workflow matching the frontend `ApiClient` contract: presigned upload init (`PUT`), atomic quote creation (`quotes` + `models` + `share_links`), quote listing/filtering/detail, metadata edits, `.glb` replacement (keeping the same `share_links.token` and deleting old R2 object), link extend/re-open/revoke, **Approve** (retain R2 indefinitely), and **Reject** (immediate R2 delete + `models` delete + link revoke + history kept).
 - **Files / Modules:**
-  - `apps/api/src/routes/adminUploads.ts` (`POST /api/admin/uploads/init`)
-  - `apps/api/src/routes/adminQuotes.ts`
-  - `apps/api/src/services/quoteService.ts`
-  - `apps/api/src/routes/adminQuotes.core.test.ts`
+  - `viewer-backend/src/routes/adminUploads.ts` (`POST /api/admin/uploads/init`)
+  - `viewer-backend/src/routes/adminQuotes.ts`
+  - `viewer-backend/src/services/quoteService.ts`
+  - `viewer-backend/src/routes/adminQuotes.core.test.ts`
 - **Core Tests (TDD First):**
   - `POST /api/admin/uploads/init`: returns unique `r2Key`, `uploadUrl`, and HKDF-derived `encKeyB64`; rejects declared size `<= 0` or `> 52_428_800`.
   - `POST /api/admin/quotes`: atomically creates `quotes` (`status='pending'`), `models`, and `share_links` (default 48h or custom `expiresAt`); rejects duplicate `quote_ref` (`409`) or missing `client_id` (`404`/`400`); rolls back cleanly if DB insert fails.
@@ -287,10 +296,10 @@ sketchup-viewer/
 ### Step 10: Public Viewer API & Hourly Expired-Model Cleanup Job
 - **Objective:** Implement the unauthenticated rate-limited public viewer endpoint (`GET /api/public/quotes/:token`) and the hourly background job that purges expired unapproved models after `EXPIRED_GRACE_DAYS` (default `7`).
 - **Files / Modules:**
-  - `apps/api/src/routes/publicQuotes.ts`
-  - `apps/api/src/jobs/expiredModelCleanup.ts`
-  - `apps/api/src/routes/publicQuotes.core.test.ts`
-  - `apps/api/src/jobs/expiredModelCleanup.core.test.ts`
+  - `viewer-backend/src/routes/publicQuotes.ts`
+  - `viewer-backend/src/jobs/expiredModelCleanup.ts`
+  - `viewer-backend/src/routes/publicQuotes.core.test.ts`
+  - `viewer-backend/src/jobs/expiredModelCleanup.core.test.ts`
 - **Core Tests (TDD First):**
   - `publicQuotes.core.test.ts`:
     - Valid active `pending` OR `approved` link returns `200` with `Cache-Control: no-store, private`, `{ title, clientName, quoteRef, notes, expiresAt, downloadUrl, encKeyB64 }`.
@@ -315,20 +324,20 @@ sketchup-viewer/
 ## Phase D — Integration, Packaging & Final Verification
 
 ### Step 11: Frontend <-> Express Integration, Docker / Nginx Packaging & Final Verification
-- **Objective:** Verify seamless Frontend <-> Express API integration end-to-end (browser crypto -> Express upload init -> storage -> Express quote CRUD -> public viewer fetch -> browser decrypt), create production deployment artifacts (`apps/api/Dockerfile`, `deploy/docker-compose.yml` bound to `127.0.0.1:4100`, `deploy/nginx.api.conf.example`, `.env.example` templates), and write `README.md` covering local dev, Cloudflare Pages/R2 + CORS, Clerk Invite-Only + allowlist, and VPS Nginx + Docker deployment.
+- **Objective:** Verify seamless Frontend <-> Express API integration end-to-end (browser crypto -> Express upload init -> storage -> Express quote CRUD -> public viewer fetch -> browser decrypt), create production deployment artifacts (`viewer-backend/Dockerfile`, `deploy/docker-compose.yml` bound to `127.0.0.1:4100`, `deploy/nginx.api.conf.example`, `.env.example` templates), and write `README.md` covering local dev, Cloudflare Pages/R2 + CORS, Clerk Invite-Only + allowlist, and VPS Nginx + Docker deployment.
 - **Files / Modules:**
-  - `apps/api/Dockerfile` (multi-stage Node 22 slim image running Express + SQLite volume `/data`)
-  - `apps/api/.env.example`, `apps/web/.env.example`
+  - `viewer-backend/Dockerfile` (multi-stage Node 22 slim image running Express + SQLite volume `/data`)
+  - `viewer-backend/.env.example`, `viewer-frontend/.env.example`
   - `deploy/docker-compose.yml` (`127.0.0.1:4100:4100`, persistent SQLite volume, healthcheck)
   - `deploy/nginx.api.conf.example` (isolated `server` block proxying `api.quotes.<domain>` to `127.0.0.1:4100`)
   - `README.md`
-  - `apps/api/src/e2e.core.test.ts`
+  - `viewer-backend/src/e2e.core.test.ts`
 - **Core Tests (TDD First):**
-  - `apps/api/src/e2e.core.test.ts`: verifies full lifecycle with Express + SQLite + browser-compatible Web Crypto encrypt/decrypt: create client -> init upload -> PUT encrypted `.glb` -> create quote -> public viewer GET + decrypt -> replace `.glb` -> verify new `.glb` & old R2 deleted -> approve -> expire link -> run cleanup (model retained) -> extend link -> public view works again -> reject -> R2 purged & public view returns `410`.
-- **Temporary Tests & Cleanup:** Confirm zero `*.temp.test.*` files exist anywhere in the repository.
+  - `viewer-backend/src/e2e.core.test.ts`: verifies full lifecycle with Express + SQLite + browser-compatible Web Crypto encrypt/decrypt: create client -> init upload -> PUT encrypted `.glb` -> create quote -> public viewer GET + decrypt -> replace `.glb` -> verify new `.glb` & old R2 deleted -> approve -> expire link -> run cleanup (model retained) -> extend link -> public view works again -> reject -> R2 purged & public view returns `410`.
+- **Temporary Tests & Cleanup:** Confirm zero `*.temp.test.*` and `*.temp.spec.*` files exist anywhere in the repository.
 - **Acceptance Criteria:**
-  - `apps/web` switches cleanly between `VITE_API_MODE=mock` and live Express HTTP API via `VITE_API_BASE_URL`.
+  - `viewer-frontend` switches cleanly between `VITE_API_MODE=mock` and live Express HTTP API via `VITE_API_BASE_URL`.
   - `deploy/docker-compose.yml` binds strictly to `127.0.0.1:4100` with no external PaaS labels/configs.
-  - `pnpm check:no-temp-tests && pnpm test:core && pnpm typecheck && pnpm build` passes completely.
+  - `pnpm check:no-temp-tests && pnpm test:core && pnpm test:e2e && pnpm react:doctor && pnpm typecheck && pnpm build` passes completely.
   - Docker image builds cleanly (`docker build` check if Docker daemon is available).
-- **Verification Agent Gate:** Final independent verification agent runs the full command suite, validates every guardrail in `agent.md` and `guidelines/*`, inspects `deploy/` and `README.md`, confirms zero Clerk JS in the public `/v/:token` bundle, and issues final **PASS** sign-off.
+- **Verification Agent Gate:** Final independent verification agent runs the full command suite (`pnpm check:no-temp-tests && pnpm test:core && pnpm test:e2e && pnpm react:doctor && pnpm typecheck && pnpm build`), validates every guardrail in `agent.md` and `guidelines/*`, inspects `deploy/` and `README.md`, confirms zero Clerk JS in the public `/v/:token` bundle, and issues final **PASS** sign-off.

@@ -10,7 +10,7 @@ Links are primarily sent via **WhatsApp** and opened on mobile phones (iOS Safar
 - **Touch Ergonomics:** All HUD buttons have a minimum `44x44px` hit target.
 - **Uncluttered Canvas:** On narrow viewports (`< 768px`), the **Project Info** drawer starts **collapsed** as a compact bottom pill showing the Project Title + expand chevron so the 3D furniture fills the screen immediately.
 - **Gesture Hint:** Show a subtle, non-blocking pill (`"Drag to rotate · Pinch to zoom"`) on initial model load that auto-dismisses on first pointer/touch interaction (and via timeout).
-- **WhatsApp Open Graph Preview:** `apps/web/index.html` includes static, branded OG metadata (`og:title`, `og:description`, `og:type`, branded `og:image`) so pasted `/v/:token` links render a clean shop preview card in WhatsApp without exposing private client names to external link crawlers.
+- **WhatsApp Open Graph Preview:** `viewer-frontend/index.html` includes static, branded OG metadata (`og:title`, `og:description`, `og:type`, branded `og:image`) so pasted `/v/:token` links render a clean shop preview card in WhatsApp without exposing private client names to external link crawlers.
 - **Admin Direct WhatsApp Share:**
   - If `client.phone` exists (normalized to digits with country code), generate `https://wa.me/<digits>?text=<encodedMessage>`.
   - Otherwise generate `https://wa.me/?text=<encodedMessage>` to open WhatsApp's contact picker.
@@ -47,7 +47,7 @@ This single reusable component powers both the Admin Upload Live Preview and the
 
 - **Loader & Compression:**
   - Use `GLTFLoader` paired with `DRACOLoader`.
-  - Self-host Draco WASM/JS decoders inside `apps/web/public/draco/` so client viewers never depend on external CDNs.
+  - Self-host Draco WASM/JS decoders inside `viewer-frontend/public/draco/` so client viewers never depend on external CDNs.
   - Parse decrypted `ArrayBuffer` in memory via `gltfLoader.parse(arrayBuffer, '', onLoad, onError)` (never pass raw file URLs into Three.js on the public viewer).
 - **Woodwork-Friendly Lighting & Framing:**
   - Use `PMREMGenerator` + `RoomEnvironment` for balanced, natural studio reflections that bring out wood grain, veneer sheen, and brushed hardware without harsh blown-out highlights.
@@ -55,7 +55,7 @@ This single reusable component powers both the Admin Upload Live Preview and the
   - Automatically compute `Box3().setFromObject(root)` to center the model at `[0, 0, 0]` horizontally (`min.y = 0`) and position the camera + `OrbitControls` `minDistance` / `maxDistance` / `maxPolarAngle` so everything from a small chair to a full kitchen run frames cleanly on first load.
 - **Mobile GPU & Memory Discipline:**
   - Cap `renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))` to avoid melting mobile GPUs on 3x/4x displays.
-  - Keep `toneMapping = THREE.ACESFilmicToneMapping` with balanced exposure (`1.0`).
+  - Keep `toneMapping = THREE.NeutralToneMapping` with balanced exposure (`0.92`) and normalized non-metallic SketchUp/SimLab materials plus crisp `EdgesGeometry` outlines so wood tones match the original model accurately.
   - On unmount or model replacement: cancel `requestAnimationFrame`, dispose every `BufferGeometry`, `Material`, `Texture`, `PMREM` target, `RoomEnvironment`, `OrbitControls`, and call `renderer.dispose()` to prevent iOS Safari WebGL memory crashes.
   - Listen for `webglcontextlost` / `webglcontextrestored` events on the `<canvas>` and render a friendly recovery prompt if the mobile OS reclaims WebGL memory.
 
@@ -73,3 +73,14 @@ This single reusable component powers both the Admin Upload Live Preview and the
 
 - `@clerk/react` and all admin pages (`/admin/*`, `/sign-in`) MUST be loaded via `React.lazy()` under a dedicated admin route shell (`AdminRoot.tsx`) that mounts `<ClerkProvider publishableKey={...}>`.
 - Public routes (`/v/:token`, `/`, expired fallback) MUST NOT import `@clerk/react` statically or transitively so WhatsApp mobile visitors never download Clerk auth bundles.
+
+---
+
+## 6. Frontend Code Consistency, React Quality & UI Verification
+
+- **Single Source of Truth (Zero Duplication):** Never build separate or duplicate implementations for the same component, UI primitive, hook, or utility purpose (e.g., buttons, modals, form fields, status badges, loading/error states, `<ModelViewer3D />`, date/expiry formatters, crypto/API helpers). Always reuse or cleanly extend the existing shared component or helper instead.
+- **Consistent Modular Structure:** Keep `viewer-frontend/src/` cleanly separated by responsibility (`components/` for shared UI & 3D primitives, `pages/` for public route views, `admin/` for lazy-loaded admin views/modules, `hooks/` for shared hooks when needed, `lib/` for pure domain/API/crypto utilities). Keep route pages lean by composing reusable modules rather than duplicating inline markup or logic.
+- **Uniform Conventions:** Maintain consistent component prop APIs, Tailwind styling tokens/variants, and loading/error patterns across the entire frontend.
+- **React Doctor Hygiene:** All React code in `viewer-frontend` MUST pass `pnpm react:doctor` (powered by `react-doctor`) with zero errors. Avoid unnecessary `useEffect` chains, redundant derived state, dead exports, and missing accessible labels; keep imperative Three.js lifecycle logic cleanly isolated inside `<ModelViewer3D />` and `components/three/`.
+- **Playwright Browser Verification:** Every user-facing route and interactive flow in `viewer-frontend` MUST be covered by deterministic Playwright E2E specs (`*.core.spec.ts`) run via `pnpm test:e2e` across both mobile (`390x844`) and desktop (`1280x800`) viewports, verifying real-browser layout (`100dvh`, safe areas, `44x44px` touch targets), zero Clerk network requests on `/v/:token`, canvas context-menu blocking, and absence of download/dimension UI.
+- See [`guidelines/testing-and-verification.md`](./testing-and-verification.md) for the full Playwright and React Doctor verification gates.

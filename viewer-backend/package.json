@@ -1,0 +1,12 @@
+{
+  "name": "@sketchup-viewer/backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3"
+  }
+}

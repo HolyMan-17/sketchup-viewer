@@ -1,0 +1,8 @@
+packages:
+  - 'packages/*'
+  - 'viewer-frontend'
+  - 'viewer-backend'
+
+allowBuilds:
+  '@clerk/shared': true
+  esbuild: true

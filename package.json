@@ -1,0 +1,22 @@
+{
+  "name": "sketchup-viewer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "pnpm test:core",
+    "test:core": "pnpm -r --if-present test:core",
+    "test:temp": "pnpm -r --if-present test:temp",
+    "test:all": "pnpm -r --if-present test:all",
+    "test:e2e": "pnpm --filter @sketchup-viewer/frontend test:e2e",
+    "react:doctor": "react-doctor ./viewer-frontend --verbose --no-telemetry --no-supply-chain",
+    "check:no-temp-tests": "node scripts/check-no-temp-tests.mjs",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "build": "pnpm -r --if-present build",
+    "dev:web": "pnpm --filter @sketchup-viewer/frontend dev"
+  },
+  "devDependencies": {
+    "react-doctor": "^0.9.23",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.1"
+  }
+}

@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.vite/
+.env
+.env.local
+.env.*.local
+playwright-report/
+test-results/
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.log
+.DS_Store
+Thumbs.db

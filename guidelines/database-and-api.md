@@ -68,7 +68,7 @@ CREATE INDEX idx_share_links_expires_at ON share_links(expires_at);
 ```
 
 ### Schema Invariants
-- Keep Drizzle ORM definitions (`apps/api/src/db/schema.ts`) and SQL migrations 100% identical to the DDL above, including every `CHECK` constraint, `ON DELETE` clause, and index.
+- Keep Drizzle ORM definitions (`viewer-backend/src/db/schema.ts`) and SQL migrations 100% identical to the DDL above, including every `CHECK` constraint, `ON DELETE` clause, and index.
 - Do NOT add extra columns to any table without an explicit plan update. Keep strictly to the canonical columns above: no extra contact/PII fields beyond `clients.phone`, no view tracking columns, and no stored keys, IVs, or file-size/revision columns on `models`.
 - Normalize empty strings on optional text inputs (`phone`, `quote_ref`, `notes`, `internal_notes`) to `null` before inserting/updating so `CHECK (... IS NULL OR length(trim(...)) > 0)` constraints behave cleanly.
 
@@ -96,8 +96,8 @@ CREATE INDEX idx_share_links_expires_at ON share_links(expires_at);
 ## 3. Express App & Security Conventions
 
 ### App Factory (`createApp(deps)`)
-- Always export a `createApp(deps)` factory from `apps/api/src/app.ts` accepting injected `db`, `storage`, `env`, `verifyAdminAuth` (defaulting to `@clerk/express`), and `clock` (`() => Date.now()`).
-- `apps/api/src/server.ts` creates production dependencies, runs migrations, starts the cleanup scheduler, and calls `app.listen(env.PORT, '127.0.0.1')`.
+- Always export a `createApp(deps)` factory from `viewer-backend/src/app.ts` accepting injected `db`, `storage`, `env`, `verifyAdminAuth` (defaulting to `@clerk/express`), and `clock` (`() => Date.now()`).
+- `viewer-backend/src/server.ts` creates production dependencies, runs migrations, starts the cleanup scheduler, and calls `app.listen(env.PORT, '127.0.0.1')`.
 - Tests invoke `createApp(...)` directly with Supertest + `:memory:` SQLite + in-memory `ModelStorage` + stubbed auth verifier.
 
 ### Middleware Order

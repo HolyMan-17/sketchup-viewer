@@ -40,9 +40,8 @@ sketchup-viewer/
 │   ├── database-and-api.md
 │   ├── testing-and-verification.md
 │   └── frontend-and-3d.md
-├── apps/
-│   ├── api/                         # Express + Drizzle SQLite + @clerk/express + R2/HKDF + cleanup
-│   └── web/                         # Vite + React + Tailwind + Three.js + lazy Clerk + CF Pages
+├── viewer-frontend/                 # Vite + React + Tailwind + Three.js + lazy Clerk + CF Pages
+├── viewer-backend/                  # Express + Drizzle SQLite + @clerk/express + R2/HKDF + cleanup
 ├── packages/
 │   └── shared/                      # Shared Zod schemas, DTOs, constants (50 MiB limit, statuses)
 ├── deploy/

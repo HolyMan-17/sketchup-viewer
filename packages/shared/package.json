@@ -1,0 +1,21 @@
+{
+  "name": "@sketchup-viewer/shared",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit",
+    "test:core": "vitest run .core.test.",
+    "test:temp": "vitest run --passWithNoTests .temp.test.",
+    "test:all": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^3.24.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3"
+  }
+}
