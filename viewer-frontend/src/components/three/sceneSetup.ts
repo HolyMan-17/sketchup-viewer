@@ -46,7 +46,7 @@ export interface RenderPerformanceProfile {
 
 export const BACKDROP_HEX: Record<StudioBackdrop, number> = {
   light: 0xf8f9fb,
-  dark: 0x263144,
+  dark: 0x29353c,
 };
 
 interface StudioLightingPreset {
@@ -72,7 +72,7 @@ const BACKDROP_LIGHTING: Record<StudioBackdrop, StudioLightingPreset> = {
   dark: {
     envIntensity: 0.45,
     hemiIntensity: 0.92,
-    hemiGroundHex: 0x5d6c86,
+    hemiGroundHex: 0x44576d,
     keyIntensity: 1.08,
     fillIntensity: 0.62,
     rimIntensity: 0.55,

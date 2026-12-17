@@ -201,7 +201,7 @@ export function QuotesPage() {
             <div
               role="group"
               aria-label="Filtrar presupuestos por estado"
-              className="inline-flex rounded-md border border-ink-900/12 bg-fog-200/50 p-0.5"
+              className="inline-flex rounded-lg border border-sky-500/70 bg-sky-400/75 p-0.5"
             >
               {FILTERS.map((item) => {
                 const active = filter === item.value;
@@ -212,10 +212,10 @@ export function QuotesPage() {
                     aria-pressed={active}
                     onClick={() => setFilter(item.value)}
                     className={cx(
-                      'min-h-8 rounded px-3 text-xs font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700',
+                      'min-h-8 rounded-md px-3 text-xs font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700',
                       active
-                        ? 'bg-ink-950 text-fog-100'
-                        : 'text-ink-700 hover:text-ink-950',
+                        ? 'bg-white text-ink-950 font-semibold shadow-xs ring-1 ring-sky-500/40'
+                        : 'text-ink-800 hover:bg-white/45 hover:text-ink-950',
                     )}
                   >
                     {item.label}

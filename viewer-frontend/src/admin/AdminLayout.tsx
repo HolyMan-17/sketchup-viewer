@@ -11,13 +11,13 @@ const NAV_ITEMS = [
 
 export function AdminLayout() {
   return (
-    <div className="min-h-[100dvh] bg-paper text-ink-950 md:flex">
-      <aside className="bg-blueprint border-b border-white/10 px-4 py-3 text-fog-100 md:flex md:w-64 md:shrink-0 md:flex-col md:justify-between md:border-r md:border-b-0 md:px-5 md:py-7">
+    <div className="min-h-[100dvh] bg-sky-200 text-ink-950 md:flex">
+      <aside className="bg-sky-400 border-b border-sky-500/70 px-4 py-3 text-ink-950 md:flex md:w-64 md:shrink-0 md:flex-col md:justify-between md:border-r md:border-b-0 md:px-5 md:py-7">
         <div>
           <div className="flex items-center justify-between gap-3 md:block">
-            <Wordmark tone="dark" />
+            <Wordmark tone="light" />
             {IS_PROTOTYPE_MODE ? (
-              <Badge tone="brass" surface="dark" className="md:hidden">
+              <Badge tone="brass" surface="light" className="md:hidden">
                 Prototipo
               </Badge>
             ) : null}
@@ -33,10 +33,10 @@ export function AdminLayout() {
                 to={to}
                 className={({ isActive }) =>
                   cx(
-                    'flex min-h-11 items-center gap-2.5 rounded-md px-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fog-100 md:rounded-r-md md:rounded-l-none md:border-l-2',
+                    'flex min-h-11 items-center gap-2.5 rounded-md px-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700 md:rounded-r-md md:rounded-l-none md:border-l-2',
                     isActive
-                      ? 'bg-white/10 text-fog-100 md:border-fog-100'
-                      : 'text-steel-400 hover:bg-white/5 hover:text-fog-100 md:border-transparent',
+                      ? 'bg-white text-ink-950 md:border-ink-950 shadow-xs'
+                      : 'text-ink-800 hover:bg-white/60 hover:text-ink-950 md:border-transparent',
                   )
                 }
               >
@@ -49,8 +49,8 @@ export function AdminLayout() {
 
         <div className="hidden md:block">
           {IS_PROTOTYPE_MODE ? (
-            <div className="border-t border-white/10 pt-4">
-              <Badge tone="brass" surface="dark" className="whitespace-nowrap">
+            <div className="border-t border-sky-500/60 pt-4">
+              <Badge tone="brass" surface="light" className="whitespace-nowrap">
                 Prototipo · local
               </Badge>
             </div>

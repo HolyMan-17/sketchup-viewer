@@ -55,16 +55,37 @@ async function createSampleQuote(page: Page): Promise<string> {
 
 test('captures and verifies home', async ({ page }, testInfo) => {
   const pageErrors: Error[] = [];
+  const consoleErrors: string[] = [];
+  const clerkRequests: string[] = [];
   page.on('pageerror', (err) => pageErrors.push(err));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') {
+      consoleErrors.push(msg.text());
+    }
+  });
+  page.on('request', (req) => {
+    if (req.url().toLowerCase().includes('clerk')) {
+      clerkRequests.push(req.url());
+    }
+  });
 
   await page.goto('/');
   await expect(
     page.getByRole('heading', { name: /Muebles,\s*visualizados\s*antes de fabricarlos\./i }),
   ).toBeVisible({ timeout: 15_000 });
+  await expect(
+    page.getByRole('region', { name: /Exhibición 3D del banco de carpintería/i }),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('canvas').first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('Cargando banco de taller 3D...')).toBeHidden({
+    timeout: 20_000,
+  });
 
   await waitForSettledRender(page);
   await captureIfRequested(page, `${testInfo.project.name}-home.png`);
+  expect(clerkRequests).toHaveLength(0);
   expect(pageErrors).toHaveLength(0);
+  expect(consoleErrors).toHaveLength(0);
 });
 
 test('captures and verifies sign-in', async ({ page }, testInfo) => {

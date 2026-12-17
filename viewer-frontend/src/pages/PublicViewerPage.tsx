@@ -248,7 +248,7 @@ export function PublicViewerPage() {
     return <LinkUnavailableView reason={resolveUnavailableKind(error)} />;
   }
 
-  const rootBg = backdrop === 'light' ? 'bg-[#F8F9FB]' : 'bg-[#263144]';
+  const rootBg = backdrop === 'light' ? 'bg-[#F8F9FB]' : 'bg-[#29353C]';
 
   return (
     <div

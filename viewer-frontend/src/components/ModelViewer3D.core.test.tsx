@@ -704,7 +704,7 @@ describe('<ModelViewer3D />', () => {
         />
       </div>,
     );
-    expect(mockState.latestSceneBg?.hex).toBe(0x263144);
+    expect(mockState.latestSceneBg?.hex).toBe(0x29353c);
 
     // Imperative resetCamera invokes OrbitControls.update
     const updatesBefore = mockState.controlsUpdateSpy.mock.calls.length;

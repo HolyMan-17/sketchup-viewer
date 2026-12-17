@@ -136,7 +136,7 @@ function QuoteShareSection({
             href={whatsappUrl}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-ink-950 px-3 text-xs font-medium text-fog-100 transition-colors hover:bg-ink-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-ink-800 px-3 text-xs font-medium text-white transition-colors hover:bg-ink-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700"
           >
             <MessageCircle className="size-3.5" aria-hidden="true" />
             <span>Enviar por WhatsApp</span>
@@ -295,7 +295,7 @@ function QuoteLinkSection({
         <div
           role="group"
           aria-label="Duración para extender enlace"
-          className="inline-flex rounded-md border border-ink-900/12 bg-fog-200/50 p-0.5"
+          className="inline-flex rounded-lg border border-sky-500/70 bg-sky-400/75 p-0.5"
         >
           {EXTEND_PRESETS.map((preset) => (
             <button
@@ -307,10 +307,10 @@ function QuoteLinkSection({
                 setCustomExpiry('');
               }}
               className={cx(
-                'min-h-8 rounded px-2.5 text-xs font-medium cursor-pointer transition-colors',
+                'min-h-8 rounded-md px-2.5 text-xs font-medium cursor-pointer transition-colors',
                 !customExpiry && extendHours === preset.hours
-                  ? 'bg-ink-950 text-fog-100'
-                  : 'text-ink-700 hover:text-ink-950',
+                  ? 'bg-white text-ink-950 font-semibold shadow-xs ring-1 ring-sky-500/40'
+                  : 'text-ink-800 hover:bg-white/45 hover:text-ink-950',
               )}
             >
               {preset.label}

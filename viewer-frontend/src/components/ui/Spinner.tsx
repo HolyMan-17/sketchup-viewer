@@ -42,10 +42,10 @@ export function ProgressBar({ value, label = 'Progreso de carga', className }: P
       aria-valuenow={clamped}
       aria-valuemin={0}
       aria-valuemax={100}
-      className={cx('h-1 w-full overflow-hidden rounded-full bg-ink-800', className)}
+      className={cx('h-1 w-full overflow-hidden rounded-full bg-stone-300', className)}
     >
       <div
-        className="h-full bg-fog-100 transition-[width] duration-150"
+        className="h-full bg-ink-950 transition-[width] duration-150"
         style={{ width: `${clamped}%` }}
       />
     </div>

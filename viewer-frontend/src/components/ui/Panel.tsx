@@ -7,9 +7,9 @@ export interface PanelProps extends HTMLAttributes<HTMLDivElement> {
 }
 
 const PANEL_TONE_CLASSES = {
-  dark: 'bg-ink-900/95 text-fog-100 border-white/10 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]',
+  dark: 'bg-ink-900/95 text-paper border-white/10 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]',
   light:
-    'bg-paper/96 text-ink-950 border-ink-900/10 shadow-[inset_0_1px_0_rgb(255_255_255/0.7)]',
+    'bg-white text-ink-950 border-sky-500/70 shadow-[0_18px_40px_-24px_rgb(41_53_60/0.16)]',
 } as const;
 
 export function Panel({ tone = 'dark', className, children, ...props }: PanelProps) {

@@ -5,19 +5,30 @@
 @import "@fontsource-variable/jetbrains-mono";
 
 @theme {
-  --color-ink-950: #0D1A33;
-  --color-ink-900: #152341;
-  --color-ink-800: #1F2F4E;
-  --color-ink-700: #2C3D5C;
-  --color-steel-500: #7F8697;
-  --color-steel-400: #A3A8B4;
-  --color-fog-300: #C4C4C6;
-  --color-fog-200: #D3D4DA;
-  --color-fog-100: #DDDEE5;
-  --color-paper: #EEEFF3;
-  --color-brass: #C9A15B;
-  --color-sage: #7FA08A;
-  --color-rust: #B4685A;
+  --color-ink-950: #29353C;
+  --color-ink-900: #33424E;
+  --color-ink-800: #44576D;
+  --color-ink-700: #5B6E7D;
+  --color-steel-500: #768A96;
+  --color-steel-400: #93A8B6;
+  --color-sky-100: #FFFFFF;
+  --color-sky-200: #F6F8FA;
+  --color-sky-300: #E6E6E6;
+  --color-sky-400: #DFEBF6;
+  --color-sky-500: #AAC7D8;
+  --color-stone-100: #F6F8FA;
+  --color-stone-200: #E6E6E6;
+  --color-stone-300: #DFEBF6;
+  --color-stone-400: #AAC7D8;
+  --color-stone-500: #768A96;
+  --color-fog-100: #F6F8FA;
+  --color-fog-200: #DFEBF6;
+  --color-fog-300: #AAC7D8;
+  --color-paper: #FFFFFF;
+  --color-brass: #44576D;
+  --color-brass-ink: #44576D;
+  --color-sage: #5E7D73;
+  --color-rust: #A25852;
 
   --font-display: "Instrument Serif", Georgia, serif;
   --font-sans: "Hanken Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
@@ -28,8 +39,8 @@
   html,
   body {
     font-family: var(--font-sans);
-    background-color: var(--color-ink-950);
-    color: var(--color-fog-100);
+    background-color: #E6E6E6;
+    color: var(--color-ink-950);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -43,12 +54,12 @@
 }
 
 .bg-blueprint {
-  background-color: var(--color-ink-950);
+  background-color: #E6E6E6;
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E"),
-    linear-gradient(to right, rgb(44 61 92 / 0.35) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(44 61 92 / 0.35) 1px, transparent 1px);
-  background-size: 160px 160px, 24px 24px, 24px 24px;
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E"),
+    linear-gradient(to right, rgb(118 138 150 / 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(118 138 150 / 0.14) 1px, transparent 1px);
+  background-size: 160px 160px, 32px 32px, 32px 32px;
 }
 
 .grain {

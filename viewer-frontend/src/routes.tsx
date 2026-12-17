@@ -12,7 +12,7 @@ function AdminSuspense({ mode }: { mode: 'sign-in' | 'admin' }) {
     <Suspense
       fallback={
         <div className="min-h-[100dvh] bg-blueprint flex items-center justify-center">
-          <Spinner label="Cargando espacio del taller" tone="dark" />
+          <Spinner label="Cargando espacio del taller" tone="light" />
         </div>
       }
     >

@@ -27,7 +27,7 @@ function ProtectedAdminRoute({ children }: { children: ReactNode }) {
   if (!isLoaded) {
     return (
       <div className="min-h-[100dvh] bg-blueprint flex items-center justify-center">
-        <Spinner label="Verificando sesión del taller" tone="dark" />
+        <Spinner label="Verificando sesión del taller" tone="light" />
       </div>
     );
   }

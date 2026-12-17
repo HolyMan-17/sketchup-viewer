@@ -39,25 +39,25 @@ export function LinkUnavailableView({ reason }: LinkUnavailableViewProps) {
   return (
     <div className="min-h-[100dvh] bg-blueprint flex flex-col justify-between p-5 sm:p-8 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
       <header>
-        <Wordmark tone="dark" />
+        <Wordmark tone="light" />
       </header>
 
       <main className="mx-auto w-full max-w-lg py-10">
-        <Panel tone="dark" className="p-6 sm:p-8 animate-rise">
-          <p className="font-mono text-[11px] uppercase tracking-[0.08em] text-steel-400">
+        <Panel tone="light" className="p-6 sm:p-8 animate-rise">
+          <p className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink-700">
             Vista previa no disponible
           </p>
-          <h1 className="mt-3 font-display text-3xl sm:text-4xl tracking-tight text-fog-100">
+          <h1 className="mt-3 font-display text-3xl sm:text-4xl tracking-tight text-ink-950">
             {copy.title}
           </h1>
-          <p className="mt-3 text-sm leading-relaxed text-steel-400">{copy.body}</p>
+          <p className="mt-3 text-sm leading-relaxed text-ink-700">{copy.body}</p>
 
           <div className="mt-6">
             <a
               href={whatsappUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className={buttonClassName({ variant: 'secondary', size: 'touch', tone: 'dark' })}
+              className={buttonClassName({ variant: 'primary', size: 'touch', tone: 'light' })}
             >
               <MessageCircle className="size-4" aria-hidden="true" />
               Escribir al taller por WhatsApp
@@ -66,7 +66,7 @@ export function LinkUnavailableView({ reason }: LinkUnavailableViewProps) {
         </Panel>
       </main>
 
-      <footer className="font-mono text-[11px] uppercase tracking-[0.06em] text-steel-500">
+      <footer className="font-mono text-[11px] uppercase tracking-[0.06em] text-ink-700">
         Vista privada para clientes
       </footer>
     </div>

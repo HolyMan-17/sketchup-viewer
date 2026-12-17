@@ -144,7 +144,7 @@ function TouchModeToggle({
       'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium tracking-tight transition-colors duration-150 select-none cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2',
       active
         ? isLight
-          ? 'bg-ink-950 text-fog-100 focus-visible:outline-ink-700'
+          ? 'bg-ink-800 text-white focus-visible:outline-ink-700'
           : 'bg-fog-100 text-ink-950 focus-visible:outline-fog-100'
         : isLight
           ? 'text-ink-800 hover:bg-ink-900/6 focus-visible:outline-ink-700'

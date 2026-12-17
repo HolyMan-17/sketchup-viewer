@@ -15,13 +15,13 @@ export default function AdminRoot({ mode }: AdminRootProps) {
     if (!CLERK_PUBLISHABLE_KEY) {
       return (
         <div className="min-h-[100dvh] bg-blueprint flex items-center justify-center p-6">
-          <Panel tone="dark" className="max-w-md p-6 text-center">
-            <h1 className="font-display text-2xl text-fog-100">
+          <Panel tone="light" className="max-w-md p-6 text-center">
+            <h1 className="font-display text-2xl text-ink-950">
               Autenticación no configurada
             </h1>
-            <p className="mt-2 text-sm text-steel-400">
+            <p className="mt-2 text-sm text-ink-700">
               El portal administrativo en modo HTTP requiere configurar{' '}
-              <code className="font-mono text-xs text-fog-200">VITE_CLERK_PUBLISHABLE_KEY</code>.
+              <code className="font-mono text-xs text-ink-950">VITE_CLERK_PUBLISHABLE_KEY</code>.
             </p>
           </Panel>
         </div>
@@ -32,7 +32,7 @@ export default function AdminRoot({ mode }: AdminRootProps) {
       <Suspense
         fallback={
           <div className="min-h-[100dvh] bg-blueprint flex items-center justify-center">
-            <Spinner label="Cargando autenticación del taller" tone="dark" />
+            <Spinner label="Cargando autenticación del taller" tone="light" />
           </div>
         }
       >

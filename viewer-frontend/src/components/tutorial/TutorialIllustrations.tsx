@@ -17,12 +17,12 @@ interface Palette {
 
 function getPalette(isLight: boolean): Palette {
   return {
-    stroke: isLight ? '#0D1A33' : '#DDDEE5',
-    accent: '#C9A15B',
-    faceTop: isLight ? '#E7DCC6' : '#3C4D6B',
-    faceLeft: isLight ? '#D4C3A3' : '#2C3D5C',
-    faceRight: isLight ? '#C9A15B' : '#1F2F4E',
-    mouseFill: isLight ? '#EEEFF3' : '#152341',
+    stroke: isLight ? '#29353C' : '#F6F8FA',
+    accent: isLight ? '#44576D' : '#AAC7D8',
+    faceTop: isLight ? '#DFEBF6' : '#AAC7D8',
+    faceLeft: isLight ? '#AAC7D8' : '#768A96',
+    faceRight: isLight ? '#768A96' : '#44576D',
+    mouseFill: isLight ? '#FFFFFF' : '#29353C',
   };
 }
 

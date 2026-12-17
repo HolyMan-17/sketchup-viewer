@@ -408,7 +408,7 @@ export function CreateQuoteForm({ clients, onCreated, onCancel }: CreateQuoteFor
           <div
             role="group"
             aria-label="Vigencia del enlace"
-            className="flex flex-wrap rounded-md border border-ink-900/12 bg-fog-200/50 p-0.5 sm:inline-flex"
+            className="flex flex-wrap rounded-lg border border-sky-500/70 bg-sky-400/75 p-0.5 sm:inline-flex"
           >
             {EXPIRY_OPTIONS.map((option) => {
               const active = expiryMode === 'preset' && expiresInHours === option.hours;
@@ -423,8 +423,10 @@ export function CreateQuoteForm({ clients, onCreated, onCancel }: CreateQuoteFor
                     setExpiresInHours(option.hours);
                   }}
                   className={cx(
-                    'min-h-9 flex-1 rounded px-3 text-xs font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700 sm:flex-initial',
-                    active ? 'bg-ink-950 text-fog-100' : 'text-ink-700 hover:text-ink-950',
+                    'min-h-9 flex-1 rounded-md px-3 text-xs font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700 sm:flex-initial',
+                    active
+                      ? 'bg-white text-ink-950 font-semibold shadow-xs ring-1 ring-sky-500/40'
+                      : 'text-ink-800 hover:bg-white/45 hover:text-ink-950',
                   )}
                 >
                   {option.label}
@@ -437,10 +439,10 @@ export function CreateQuoteForm({ clients, onCreated, onCancel }: CreateQuoteFor
               disabled={isSubmitting}
               onClick={() => setExpiryMode('custom')}
               className={cx(
-                'min-h-9 flex-1 rounded px-3 text-xs font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700 sm:flex-initial',
+                'min-h-9 flex-1 rounded-md px-3 text-xs font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-700 sm:flex-initial',
                 expiryMode === 'custom'
-                  ? 'bg-ink-950 text-fog-100'
-                  : 'text-ink-700 hover:text-ink-950',
+                  ? 'bg-white text-ink-950 font-semibold shadow-xs ring-1 ring-sky-500/40'
+                  : 'text-ink-800 hover:bg-white/45 hover:text-ink-950',
               )}
             >
               Fecha

@@ -82,7 +82,7 @@ describe('application routes and Clerk isolation', () => {
     clerkSpy.mockClear();
   });
 
-  it('renders public home hero in Spanish without touching Clerk', async () => {
+  it('renders clean Spanish home hero, single highlighted Acceso al taller CTA, and 3D banner without touching Clerk', async () => {
     renderRoute('/');
 
     expect(
@@ -90,6 +90,16 @@ describe('application routes and Clerk isolation', () => {
         name: /Muebles,\s*visualizados\s*antes de fabricarlos\./i,
       }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole('region', { name: /Exhibición 3D del banco de carpintería/i }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /Acceso al taller/i })).toHaveLength(1);
+    expect(screen.queryByText(/Recibiste un enlace/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/01 · Enlace privado/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Acceso temporal cifrado/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/Carpintería a medida · 3D cifrado en navegador/i),
+    ).not.toBeInTheDocument();
     expect(clerkSpy).not.toHaveBeenCalled();
   });
 
