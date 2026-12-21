@@ -86,7 +86,7 @@ describe('<ViewerTutorial />', () => {
 
     expect(screen.getByTestId('viewer-tutorial')).toHaveAttribute('data-tutorial-mode', 'desktop');
     expect(screen.getByTestId('tutorial-desktop-mouse')).toBeInTheDocument();
-    expect(screen.getByText('Paso 1 de 3')).toBeInTheDocument();
+    expect(screen.getByText('Paso 1 de 4')).toBeInTheDocument();
     expect(screen.getByText(/clic izquierdo/i)).toBeInTheDocument();
 
     // Mismatched gesture ignored during rotate step
@@ -100,7 +100,7 @@ describe('<ViewerTutorial />', () => {
       />,
     );
     expect(screen.queryByText(/¡Muy bien!/i)).not.toBeInTheDocument();
-    expect(screen.getByText('Paso 1 de 3')).toBeInTheDocument();
+    expect(screen.getByText('Paso 1 de 4')).toBeInTheDocument();
 
     // Matching rotate gesture shows success and auto-advances after 900ms
     rerender(
@@ -117,12 +117,12 @@ describe('<ViewerTutorial />', () => {
     act(() => {
       vi.advanceTimersByTime(900);
     });
-    expect(screen.getByText('Paso 2 de 3')).toBeInTheDocument();
+    expect(screen.getByText('Paso 2 de 4')).toBeInTheDocument();
     expect(screen.getByText(/clic derecho/i)).toBeInTheDocument();
 
     // Siguiente button skips to step 3 (zoom)
     fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
-    expect(screen.getByText('Paso 3 de 3')).toBeInTheDocument();
+    expect(screen.getByText('Paso 3 de 4')).toBeInTheDocument();
     expect(screen.getByText(/rueda del ratón/i)).toBeInTheDocument();
 
     // Bug-to-Test regression: desktop zoom wheel indicator uses unidirectional roll, arrows stay static
@@ -141,6 +141,25 @@ describe('<ViewerTutorial />', () => {
         clientName="Elena Vargas"
         title="Clóset Modular"
         lastGesture={{ gesture: 'zoom', id: 3 }}
+        onDismiss={onDismiss}
+      />,
+    );
+    expect(screen.getByText(/¡Muy bien!/i)).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(900);
+    });
+    expect(screen.getByText('Paso 4 de 4')).toBeInTheDocument();
+    expect(screen.getByText(/3\/4, Frente, Atrás/i)).toBeInTheDocument();
+
+    // Complete views -> done -> auto-dismisses after 3.5s
+    rerender(
+      <ViewerTutorial
+        backdrop="dark"
+        clientName="Elena Vargas"
+        title="Clóset Modular"
+        lastGesture={{ gesture: 'zoom', id: 3 }}
+        lastTutorialEvent={{ type: 'view', id: 1 }}
         onDismiss={onDismiss}
       />,
     );
@@ -179,7 +198,7 @@ describe('<ViewerTutorial />', () => {
 
     expect(screen.getByTestId('viewer-tutorial')).toHaveAttribute('data-tutorial-mode', 'mobile');
     expect(screen.getByTestId('tutorial-mobile-touch')).toBeInTheDocument();
-    expect(screen.getByText('Paso 1 de 3')).toBeInTheDocument();
+    expect(screen.getByText('Paso 1 de 4')).toBeInTheDocument();
     expect(screen.getByText(/botón «Girar»/i)).toBeInTheDocument();
 
     // Step 2: explicitly tells the user to pick the «Mover» button below
@@ -206,6 +225,10 @@ describe('<ViewerTutorial />', () => {
     await user.click(screen.getByRole('button', { name: 'Siguiente' }));
     expect(onStepChange).toHaveBeenCalledWith('zoom');
     expect(screen.getByText(/Pellizca con dos dedos o usa los botones \+ y −/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Siguiente' }));
+    expect(onStepChange).toHaveBeenCalledWith('views');
+    expect(screen.getByText('Paso 4 de 4')).toBeInTheDocument();
+    expect(screen.getByText(/3\/4, Frente, Atrás/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Terminar' })).toBeInTheDocument();
 
     const closeBtn = screen.getByRole('button', { name: 'Cerrar guía' });
@@ -215,5 +238,41 @@ describe('<ViewerTutorial />', () => {
 
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onDismiss).toHaveBeenCalledTimes(2);
+  });
+
+  it('adds a 5th module-switching step when hasMultipleModules is true on desktop and mobile', async () => {
+    const user = userEvent.setup();
+    setDesktopViewport(false);
+    const onDismiss = vi.fn();
+    const onStepChange = vi.fn();
+
+    render(
+      <ViewerTutorial
+        backdrop="light"
+        clientName="Alberto"
+        title="Vestier"
+        hasMultipleModules={true}
+        lastGesture={null}
+        onStepChange={onStepChange}
+        onDismiss={onDismiss}
+      />,
+    );
+
+    expect(screen.getByText(/5 pasos/i)).toBeInTheDocument();
+    expect(screen.getByText('Módulos')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Comenzar guía' }));
+    expect(screen.getByText('Paso 1 de 5')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Siguiente' })); // pan
+    await user.click(screen.getByRole('button', { name: 'Siguiente' })); // zoom
+    await user.click(screen.getByRole('button', { name: 'Siguiente' })); // views
+    expect(screen.getByText('Paso 4 de 5')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Siguiente' })); // modules
+    expect(onStepChange).toHaveBeenCalledWith('modules');
+    expect(screen.getByText('Paso 5 de 5')).toBeInTheDocument();
+    expect(screen.getByText(/Módulo 1/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Terminar' })).toBeInTheDocument();
   });
 });

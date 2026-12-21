@@ -680,6 +680,159 @@ export function clampControlsTarget(engine: ViewerEngine): void {
   }
 }
 
+export interface SmartWheelInput {
+  deltaY: number;
+  deltaMode?: number;
+  clientX: number;
+  clientY: number;
+}
+
+let wheelRaycaster: THREE.Raycaster | null | undefined;
+let wheelNdc: THREE.Vector2 | null | undefined;
+let wheelCenterNdc: THREE.Vector2 | null | undefined;
+let wheelForward: THREE.Vector3 | null | undefined;
+let wheelCursorDir: THREE.Vector3 | null | undefined;
+
+function ensureWheelScratch(): void {
+  if (wheelForward !== undefined) {
+    return;
+  }
+  const hasVec3 = 'Vector3' in THREE && typeof THREE.Vector3 === 'function';
+  const hasVec2 = 'Vector2' in THREE && typeof THREE.Vector2 === 'function';
+  const hasRaycaster = 'Raycaster' in THREE && typeof THREE.Raycaster === 'function';
+  wheelForward = hasVec3 ? new THREE.Vector3() : null;
+  wheelCursorDir = hasVec3 ? new THREE.Vector3() : null;
+  wheelNdc = hasVec2 ? new THREE.Vector2() : null;
+  wheelCenterNdc = hasVec2 ? new THREE.Vector2(0, 0) : null;
+  wheelRaycaster = hasRaycaster ? new THREE.Raycaster() : null;
+}
+
+/**
+ * SketchUp-style surface-aware wheel dolly that prevents OrbitControls' built-in
+ * `zoomToCursor` from collapsing `controls.target` down to `minDistance` (5?18 cm)
+ * in mid-air, which otherwise stalls close-up zoom-in/out and makes orbiting feel clunky.
+ */
+export function applySmartWheelZoom(
+  engine: ViewerEngine,
+  input: SmartWheelInput,
+): boolean {
+  const deltaMode = input.deltaMode ?? 0;
+  const pixelDelta =
+    deltaMode === 1
+      ? input.deltaY * 32
+      : deltaMode === 2
+        ? input.deltaY * 240
+        : input.deltaY;
+
+  if (!Number.isFinite(pixelDelta) || pixelDelta === 0) {
+    return false;
+  }
+
+  const pos = engine.camera.position;
+  const target = engine.controls.target;
+  const dist = Math.hypot(pos.x - target.x, pos.y - target.y, pos.z - target.z);
+  const defaultDist = engine.defaultPose?.defaultDistance ?? Math.max(dist, 2.5);
+  const minDistance = Math.max(engine.controls.minDistance ?? 0.05, 0.05);
+  const maxDistance = Math.max(engine.controls.maxDistance ?? 25, defaultDist * 2);
+  const minOrbitRadius = Math.max(minDistance, Math.min(defaultDist * 0.14, 0.45));
+
+  const zoomingIn = pixelDelta < 0;
+  const normalizedTicks = Math.min(Math.abs(pixelDelta) / 100, 2.2);
+
+  engine.camera.updateMatrixWorld?.();
+
+  ensureWheelScratch();
+  if (!wheelForward || !wheelCursorDir) {
+    zoomEngineCamera(engine, zoomingIn ? 'in' : 'out');
+    return true;
+  }
+
+  wheelForward.set(0, 0, -1).applyQuaternion(engine.camera.quaternion).normalize();
+  wheelCursorDir.copy(wheelForward);
+
+  let cursorHitDist: number | null = null;
+  let centerHitDist: number | null = null;
+
+  const domEl = engine.renderer?.domElement;
+  if (wheelRaycaster && wheelNdc && wheelCenterNdc && domEl) {
+    const rect = domEl.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      wheelNdc.set(
+        ((input.clientX - rect.left) / rect.width) * 2 - 1,
+        -((input.clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      wheelRaycaster.setFromCamera(wheelNdc, engine.camera);
+      wheelCursorDir.copy(wheelRaycaster.ray.direction).normalize();
+
+      if (engine.modelRoot) {
+        const cursorHits = wheelRaycaster.intersectObject(engine.modelRoot, true);
+        if (cursorHits.length > 0 && cursorHits[0]!.distance > 1e-4) {
+          cursorHitDist = cursorHits[0]!.distance;
+        }
+        wheelRaycaster.setFromCamera(wheelCenterNdc, engine.camera);
+        const centerHits = wheelRaycaster.intersectObject(engine.modelRoot, true);
+        if (centerHits.length > 0 && centerHits[0]!.distance > 1e-4) {
+          centerHitDist = centerHits[0]!.distance;
+        }
+      }
+    }
+  }
+
+  if (zoomingIn) {
+    const surfaceClearance = Math.max(minDistance, 0.14);
+    const refDist = cursorHitDist ?? Math.max(dist, minOrbitRadius);
+    const zoomFraction = 1 - Math.pow(0.86, normalizedTicks);
+    const minStep = Math.max(defaultDist * 0.032, 0.04) * normalizedTicks;
+    let step = Math.max(refDist * zoomFraction, minStep);
+
+    if (cursorHitDist !== null) {
+      // Stop smoothly at surfaceClearance in front of the surface instead of clipping through
+      const maxAdvance = Math.max(cursorHitDist - surfaceClearance, 0);
+      if (maxAdvance <= 1e-4) {
+        return false;
+      }
+      step = Math.min(step, maxAdvance);
+    } else {
+      // Over empty space, dolly smoothly up to minOrbitRadius without flying out the back of the model
+      const maxAdvance = Math.max(dist - minOrbitRadius, 0);
+      if (maxAdvance <= 1e-4) {
+        return false;
+      }
+      step = Math.min(step, maxAdvance);
+    }
+
+    pos.addScaledVector(wheelCursorDir, step);
+
+    const projForward = step * wheelCursorDir.dot(wheelForward);
+    let nextOrbitDist: number;
+    if (centerHitDist !== null) {
+      const remainingSurfaceDist = centerHitDist - projForward;
+      nextOrbitDist = Math.min(Math.max(remainingSurfaceDist, minOrbitRadius), maxDistance);
+    } else {
+      nextOrbitDist = Math.min(Math.max(dist - projForward, minOrbitRadius), maxDistance);
+    }
+
+    target.copy(pos).addScaledVector(wheelForward, nextOrbitDist);
+  } else {
+    const zoomOutFraction = Math.pow(1 / 0.86, normalizedTicks) - 1;
+    const minStep = Math.max(defaultDist * 0.055, 0.06) * normalizedTicks;
+    const step = Math.max(dist * zoomOutFraction, minStep);
+    const nextDist = Math.min(dist + step, maxDistance);
+    const actualStep = Math.max(nextDist - dist, 0);
+    if (actualStep <= 1e-6) {
+      return false;
+    }
+
+    pos.addScaledVector(wheelCursorDir, -actualStep);
+    target.copy(pos).addScaledVector(wheelForward, nextDist);
+  }
+
+  clampControlsTarget(engine);
+  syncAdaptivePanSpeed(engine);
+  engine.controls.update();
+  return true;
+}
+
 /** Zooms camera smoothly in or out along the target vector, clamped to min/max distance. */
 export function zoomEngineCamera(engine: ViewerEngine, direction: 'in' | 'out'): void {
   const { target } = engine.controls;
@@ -693,12 +846,19 @@ export function zoomEngineCamera(engine: ViewerEngine, direction: 'in' | 'out'):
     return;
   }
 
-  const factor = direction === 'in' ? 0.78 : 1 / 0.78;
+  const defaultDist = engine.defaultPose?.defaultDistance ?? Math.max(dist, 2.5);
   const minDistance = Math.max(engine.controls.minDistance ?? 0.05, 0.05);
   const maxDistance = Math.max(engine.controls.maxDistance ?? 25, minDistance);
-  const nextDist = Math.min(Math.max(dist * factor, minDistance), maxDistance);
-  const scale = nextDist / dist;
 
+  let nextDist: number;
+  if (direction === 'in') {
+    nextDist = Math.max(dist * 0.78, minDistance);
+  } else {
+    const minOutStep = Math.max(defaultDist * 0.06, 0.08);
+    nextDist = Math.min(Math.max(dist / 0.78, dist + minOutStep), maxDistance);
+  }
+
+  const scale = nextDist / dist;
   pos.set(target.x + dx * scale, target.y + dy * scale, target.z + dz * scale);
   syncAdaptivePanSpeed(engine);
   engine.controls.update();

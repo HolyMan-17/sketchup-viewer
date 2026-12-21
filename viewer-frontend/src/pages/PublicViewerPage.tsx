@@ -3,14 +3,19 @@ import { useParams } from 'react-router-dom';
 import { LinkUnavailableView, type LinkUnavailableKind } from '../components/LinkUnavailableView';
 import {
   ModelViewer3D,
+  type CameraViewPreset,
   type ModelViewer3DHandle,
+  type SceneEntitySummary,
   type StudioBackdrop,
   type TouchNavMode,
   type ViewerGesture,
 } from '../components/ModelViewer3D';
 import type { TutorialStep } from '../components/tutorial/tutorialMachine';
+import type { TutorialEvent } from '../components/ViewerTutorial';
 import { Button, Panel, ProgressBar, Spinner, Wordmark } from '../components/ui';
+import { RotateToLandscapePrompt } from '../components/RotateToLandscapePrompt';
 import { ViewerHud } from '../components/ViewerHud';
+import { useIsPortraitMobile } from '../hooks/useIsDesktop';
 import { useDecryptedModel, type ModelLoadPhase } from '../hooks/useDecryptedModel';
 import { usePublicQuote } from '../hooks/usePublicQuote';
 import { ApiError } from '../lib/apiError';
@@ -134,6 +139,7 @@ export function PublicViewerPage() {
   const hudContainerRef = useRef<HTMLDivElement | null>(null);
   const viewerRef = useRef<ModelViewer3DHandle | null>(null);
   const gestureIdRef = useRef(0);
+  const tutorialEventIdRef = useRef(0);
   const [backdrop, setBackdrop] = useState<StudioBackdrop>('light');
   const [touchNavMode, setTouchNavMode] = useState<TouchNavMode>('rotate');
   const [hintDismissed, setHintDismissed] = useState(false);
@@ -143,12 +149,33 @@ export function PublicViewerPage() {
   const [lastGesture, setLastGesture] = useState<{ gesture: ViewerGesture; id: number } | null>(
     null,
   );
+  const [lastTutorialEvent, setLastTutorialEvent] = useState<TutorialEvent | null>(null);
   const [modelReady, setModelReady] = useState(false);
+  const [entities, setEntities] = useState<SceneEntitySummary[]>([]);
+  const [activeEntityId, setActiveEntityId] = useState<string | null>(null);
+  const [activeView, setActiveView] = useState<CameraViewPreset>('iso');
 
   const canFullscreen =
     typeof document !== 'undefined' && Boolean(document.fullscreenEnabled);
 
-  const tutorialActive = Boolean(buffer && modelReady && !hintDismissed);
+  const isPortraitMobile = useIsPortraitMobile();
+  const [showLandscapePrompt, setShowLandscapePrompt] = useState<boolean>(
+    () => isPortraitMobile,
+  );
+
+  useEffect(() => {
+    if (showLandscapePrompt && !isPortraitMobile) {
+      setShowLandscapePrompt(false);
+    }
+  }, [showLandscapePrompt, isPortraitMobile]);
+
+  const handleSkipLandscapePrompt = useCallback(() => {
+    setShowLandscapePrompt(false);
+  }, []);
+
+  const tutorialActive = Boolean(
+    buffer && modelReady && !hintDismissed && !showLandscapePrompt,
+  );
   const tutorialActiveRef = useRef(tutorialActive);
 
   useEffect(() => {
@@ -163,7 +190,28 @@ export function PublicViewerPage() {
   }, []);
 
   const handleResetCamera = useCallback(() => {
+    setActiveEntityId(null);
+    setActiveView('iso');
     viewerRef.current?.resetCamera();
+  }, []);
+
+  const handleSelectEntity = useCallback((entityId: string | null) => {
+    setActiveEntityId(entityId);
+    setActiveView('iso');
+    viewerRef.current?.focusEntity(entityId);
+    if (tutorialActiveRef.current) {
+      tutorialEventIdRef.current += 1;
+      setLastTutorialEvent({ type: 'module', id: tutorialEventIdRef.current });
+    }
+  }, []);
+
+  const handleSelectView = useCallback((preset: CameraViewPreset) => {
+    setActiveView(preset);
+    viewerRef.current?.setCameraView(preset);
+    if (tutorialActiveRef.current) {
+      tutorialEventIdRef.current += 1;
+      setLastTutorialEvent({ type: 'view', id: tutorialEventIdRef.current });
+    }
   }, []);
 
   const handleToggleBackdrop = useCallback(() => {
@@ -187,6 +235,7 @@ export function PublicViewerPage() {
     setTutorialStep('rotate');
     setTutorialSession((session) => session + 1);
     setLastGesture(null);
+    setLastTutorialEvent(null);
     setHintDismissed(false);
   }, []);
 
@@ -264,6 +313,8 @@ export function PublicViewerPage() {
           onGesture={handleGesture}
           onInteractionChange={handleInteractionChange}
           onModelReady={handleModelReady}
+          onEntitiesDetected={setEntities}
+          onActiveEntityChange={setActiveEntityId}
         />
       ) : (
         <ModelLoadingStage
@@ -284,12 +335,23 @@ export function PublicViewerPage() {
         expiresAt={data.expiresAt}
         backdrop={backdrop}
         touchNavMode={touchNavMode}
+        highlightRotateToggle={tutorialActive && tutorialStep === 'rotate'}
         highlightPanToggle={tutorialActive && tutorialStep === 'pan'}
+        highlightZoomPill={tutorialActive && tutorialStep === 'zoom'}
+        highlightViewBar={tutorialActive && tutorialStep === 'views'}
+        highlightEntitySwitcher={tutorialActive && tutorialStep === 'modules'}
+        highlightHelpAndReset={tutorialActive && tutorialStep === 'done'}
+        lastTutorialEvent={lastTutorialEvent}
         showGestureHint={tutorialActive}
         tutorialSession={tutorialSession}
         tutorialStartStep={tutorialStartStep}
         lastGesture={lastGesture}
         canFullscreen={canFullscreen}
+        entities={entities}
+        activeEntityId={activeEntityId}
+        activeView={activeView}
+        onSelectEntity={handleSelectEntity}
+        onSelectView={handleSelectView}
         onChangeTouchNavMode={setTouchNavMode}
         onZoomIn={handleZoomIn}
         onZoomOut={handleZoomOut}
@@ -300,6 +362,13 @@ export function PublicViewerPage() {
         onToggleBackdrop={handleToggleBackdrop}
         onToggleFullscreen={handleToggleFullscreen}
       />
+
+      {showLandscapePrompt && (
+        <RotateToLandscapePrompt
+          backdrop={backdrop}
+          onSkip={handleSkipLandscapePrompt}
+        />
+      )}
     </div>
   );
 }

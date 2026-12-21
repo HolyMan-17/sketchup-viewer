@@ -3,11 +3,13 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  applySmartWheelZoom,
   applyTouchNavMode,
   computeAdaptivePanSpeed,
   detectPerformanceProfile,
   disposeObject3D,
   ORBIT_PAN_SPEED,
+  zoomEngineCamera,
   type TouchNavMode,
   type ViewerEngine,
 } from './sceneSetup';
@@ -228,5 +230,130 @@ describe('sceneSetup real OrbitControls touch safety, performance profile & disp
     const zoomedOut = computeAdaptivePanSpeed(refDist * 2.5, refDist);
     expect(zoomedOut).toBeLessThan(ORBIT_PAN_SPEED);
     expect(zoomedOut).toBeGreaterThanOrEqual(ORBIT_PAN_SPEED * 0.65 - 1e-6);
+  });
+
+  it('keeps a healthy orbit pivot radius and brisk zoom-out after deep close-up wheel zoom', () => {
+    const canvas = document.createElement('canvas');
+    Object.defineProperty(canvas, 'clientWidth', { value: 1280, configurable: true });
+    Object.defineProperty(canvas, 'clientHeight', { value: 720, configurable: true });
+    canvas.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        width: 1280,
+        height: 720,
+        right: 1280,
+        bottom: 720,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    document.body.appendChild(canvas);
+
+    const camera = new THREE.PerspectiveCamera(42, 1280 / 720, 0.01, 100);
+    camera.position.set(0, 1.4, 5.5);
+    const controls = new OrbitControls(camera, canvas);
+    controls.target.set(0, 1.0, 0);
+    controls.minDistance = 0.09;
+    controls.maxDistance = 25;
+    controls.update();
+
+    const cabinet = new THREE.Mesh(
+      new THREE.BoxGeometry(2.4, 2.2, 0.6),
+      new THREE.MeshBasicMaterial(),
+    );
+    cabinet.position.set(0, 1.1, 0);
+    cabinet.updateMatrixWorld(true);
+
+    const engine = {
+      camera,
+      controls,
+      renderer: { domElement: canvas },
+      modelRoot: cabinet,
+      defaultPose: {
+        position: camera.position.clone(),
+        target: controls.target.clone(),
+        defaultDistance: camera.position.distanceTo(controls.target),
+        panBounds: {
+          min: new THREE.Vector3(-4, 0, -4),
+          max: new THREE.Vector3(4, 4, 4),
+        },
+      },
+      panBounds: {
+        min: new THREE.Vector3(-4, 0, -4),
+        max: new THREE.Vector3(4, 4, 4),
+      },
+    } as unknown as ViewerEngine;
+
+    disposables.push(() => {
+      controls.dispose();
+      cabinet.geometry.dispose();
+      (cabinet.material as THREE.Material).dispose();
+      canvas.remove();
+    });
+
+    // Zoom in deeply (45 wheel ticks toward center)
+    for (let i = 0; i < 45; i += 1) {
+      applySmartWheelZoom(engine, {
+        deltaY: -120,
+        deltaMode: 0,
+        clientX: 640,
+        clientY: 360,
+      });
+    }
+
+    const deepOrbitRadius = camera.position.distanceTo(controls.target);
+    // Orbit pivot must never collapse to the raw 9 cm minDistance air point
+    expect(deepOrbitRadius).toBeGreaterThanOrEqual(0.35);
+
+    const posBeforeZoomOut = camera.position.clone();
+    // Zooming out just 8 ticks from deep zoom must back out briskly (>= 1.5 m), never crawl
+    for (let i = 0; i < 8; i += 1) {
+      applySmartWheelZoom(engine, {
+        deltaY: 120,
+        deltaMode: 0,
+        clientX: 640,
+        clientY: 360,
+      });
+    }
+    const backoutTravel = camera.position.distanceTo(posBeforeZoomOut);
+    expect(backoutTravel).toBeGreaterThanOrEqual(1.5);
+    expect(camera.position.distanceTo(controls.target)).toBeLessThanOrEqual(
+      controls.maxDistance + 1e-4,
+    );
+  });
+
+  it('escapes close-up distance briskly when using imperative zoomOut button', () => {
+    const canvas = document.createElement('canvas');
+    const camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.01, 100);
+    camera.position.set(0, 1.0, 0.12);
+    const controls = new OrbitControls(camera, canvas);
+    controls.target.set(0, 1.0, 0);
+    controls.minDistance = 0.09;
+    controls.maxDistance = 25;
+    controls.update();
+
+    const engine = {
+      camera,
+      controls,
+      defaultPose: {
+        position: new THREE.Vector3(0, 1.4, 5.5),
+        target: new THREE.Vector3(0, 1.0, 0),
+        defaultDistance: 5.5,
+        panBounds: {
+          min: new THREE.Vector3(-4, 0, -4),
+          max: new THREE.Vector3(4, 4, 4),
+        },
+      },
+    } as unknown as ViewerEngine;
+
+    disposables.push(() => {
+      controls.dispose();
+    });
+
+    zoomEngineCamera(engine, 'out');
+    const afterOneClick = camera.position.distanceTo(controls.target);
+    // Floor step ensures a single zoomOut click from 12 cm moves meaningfully (> 35 cm), not just 15 cm
+    expect(afterOneClick).toBeGreaterThanOrEqual(0.35);
   });
 });

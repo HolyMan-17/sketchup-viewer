@@ -8,16 +8,19 @@ import {
 } from 'react';
 import { cx } from '../lib/cx';
 import type { ViewerGesture } from './three/gestureTracker';
+import type { CameraViewPreset, SceneEntitySummary } from './three/sceneEntities';
 import type { StudioBackdrop, TouchNavMode } from './three/sceneSetup';
 import { mountViewerRuntime, type ViewerRuntimeHandle } from './three/viewerRuntime';
 import { Button, Panel, Spinner } from './ui';
 
-export type { StudioBackdrop, TouchNavMode, ViewerGesture };
+export type { CameraViewPreset, SceneEntitySummary, StudioBackdrop, TouchNavMode, ViewerGesture };
 
 export interface ModelViewer3DHandle {
   resetCamera: () => void;
   zoomIn: () => void;
   zoomOut: () => void;
+  focusEntity: (entityId: string | null) => void;
+  setCameraView: (preset: CameraViewPreset) => void;
 }
 
 export interface ModelViewer3DProps {
@@ -29,6 +32,8 @@ export interface ModelViewer3DProps {
   onGesture?: (gesture: ViewerGesture) => void;
   onInteractionChange?: (active: boolean) => void;
   onModelReady?: () => void;
+  onEntitiesDetected?: (entities: SceneEntitySummary[]) => void;
+  onActiveEntityChange?: (entityId: string | null) => void;
   onParseError?: (message: string) => void;
 }
 
@@ -108,6 +113,8 @@ export const ModelViewer3D = memo(
         onGesture,
         onInteractionChange,
         onModelReady,
+        onEntitiesDetected,
+        onActiveEntityChange,
         onParseError,
       },
       ref,
@@ -122,6 +129,8 @@ export const ModelViewer3D = memo(
         onGesture,
         onInteractionChange,
         onModelReady,
+        onEntitiesDetected,
+        onActiveEntityChange,
         onParseError,
       });
 
@@ -136,9 +145,19 @@ export const ModelViewer3D = memo(
           onGesture,
           onInteractionChange,
           onModelReady,
+          onEntitiesDetected,
+          onActiveEntityChange,
           onParseError,
         };
-      }, [onFirstInteraction, onGesture, onInteractionChange, onModelReady, onParseError]);
+      }, [
+        onFirstInteraction,
+        onGesture,
+        onInteractionChange,
+        onModelReady,
+        onEntitiesDetected,
+        onActiveEntityChange,
+        onParseError,
+      ]);
 
       useEffect(() => {
         backdropRef.current = backdrop;
@@ -156,6 +175,8 @@ export const ModelViewer3D = memo(
           resetCamera: () => runtimeRef.current?.resetCamera(),
           zoomIn: () => runtimeRef.current?.zoomIn(),
           zoomOut: () => runtimeRef.current?.zoomOut(),
+          focusEntity: (entityId) => runtimeRef.current?.focusEntity(entityId),
+          setCameraView: (preset) => runtimeRef.current?.setCameraView(preset),
         }),
         [],
       );
@@ -188,6 +209,8 @@ export const ModelViewer3D = memo(
               setParsing(false);
               callbacksRef.current.onModelReady?.();
             },
+            onEntitiesDetected: (detected) => callbacksRef.current.onEntitiesDetected?.(detected),
+            onActiveEntityChange: (entityId) => callbacksRef.current.onActiveEntityChange?.(entityId),
             onContextLostChange: setContextLost,
             onError: (message) => {
               setParseFailed(message);

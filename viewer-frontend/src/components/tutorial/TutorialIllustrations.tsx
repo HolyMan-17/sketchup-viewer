@@ -1,7 +1,7 @@
 import { Pointer } from 'lucide-react';
 
 export interface TutorialIllustrationProps {
-  step: 'rotate' | 'pan' | 'zoom';
+  step: 'rotate' | 'pan' | 'zoom' | 'views' | 'modules';
   device: 'desktop' | 'mobile';
   isLight: boolean;
 }
@@ -378,6 +378,55 @@ function MobileZoomScene({ palette }: { palette: Palette }) {
   );
 }
 
+
+function ViewsScene({ palette }: { palette: Palette }) {
+  return (
+    <>
+      <IsometricCabinet cx={60} cy={41} scale={0.95} palette={palette} />
+      {/* Camera angle markers: top, front-left, front-right */}
+      <g stroke={palette.accent} strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M60 8 V19 M56.5 15.5 L60 19 L63.5 15.5" />
+        <path d="M20 44 H32 M28.5 40.5 L32 44 L28.5 47.5" />
+        <path d="M100 44 H88 M91.5 40.5 L88 44 L91.5 47.5" />
+      </g>
+      <circle cx="60" cy="6" r="2.2" fill={palette.accent} />
+      <circle cx="17" cy="44" r="2.2" fill={palette.accent} />
+      <circle cx="103" cy="44" r="2.2" fill={palette.accent} />
+    </>
+  );
+}
+
+function ModulesScene({ palette }: { palette: Palette }) {
+  return (
+    <>
+      <g opacity="0.55">
+        <IsometricCabinet cx={34} cy={42} scale={0.85} palette={palette} />
+      </g>
+      <IsometricCabinet cx={86} cy={42} scale={0.9} palette={palette} />
+      {/* Focus bracket around active module + switching arrow */}
+      <rect
+        x="67"
+        y="22"
+        width="38"
+        height="40"
+        rx="6"
+        fill="none"
+        stroke={palette.accent}
+        strokeWidth="1.5"
+        strokeDasharray="4 3"
+      />
+      <path
+        d="M49 20 C 56 12, 66 12, 73 20 M69 19.5 L73 20 L72.5 16"
+        fill="none"
+        stroke={palette.accent}
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </>
+  );
+}
+
 export function TutorialIllustration({
   step,
   device,
@@ -395,6 +444,8 @@ export function TutorialIllustration({
           {step === 'rotate' ? <DesktopRotateScene palette={palette} /> : null}
           {step === 'pan' ? <DesktopPanScene palette={palette} /> : null}
           {step === 'zoom' ? <DesktopZoomScene palette={palette} /> : null}
+          {step === 'views' ? <ViewsScene palette={palette} /> : null}
+          {step === 'modules' ? <ModulesScene palette={palette} /> : null}
         </svg>
       </div>
     );
@@ -409,6 +460,8 @@ export function TutorialIllustration({
         {step === 'rotate' ? <MobileRotateScene palette={palette} /> : null}
         {step === 'pan' ? <MobilePanScene palette={palette} /> : null}
         {step === 'zoom' ? <MobileZoomScene palette={palette} /> : null}
+        {step === 'views' ? <ViewsScene palette={palette} /> : null}
+        {step === 'modules' ? <ModulesScene palette={palette} /> : null}
       </svg>
     </div>
   );

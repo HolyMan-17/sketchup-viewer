@@ -278,7 +278,7 @@ describe('<PublicViewerPage />', () => {
     expect(screen.getByRole('heading', { name: /Hola, Elena\./i })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Comenzar guía' }));
-    expect(screen.getByText('Paso 1 de 3')).toBeInTheDocument();
+    expect(screen.getByText('Paso 1 de 4')).toBeInTheDocument();
 
     // Mobile touch mode pill + zoom buttons render with >= 44px touch classes
     const rotateToggle = screen.getByRole('button', { name: 'Girar' });
@@ -299,7 +299,7 @@ describe('<PublicViewerPage />', () => {
 
     // Advance to Step 2 (Mover), switch to Mover mode, and complete pan gesture
     await user.click(screen.getByRole('button', { name: 'Siguiente' }));
-    expect(screen.getByText('Paso 2 de 3')).toBeInTheDocument();
+    expect(screen.getByText('Paso 2 de 4')).toBeInTheDocument();
     await user.click(panToggle);
     expect(panToggle).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('mock-model-viewer')).toHaveAttribute('data-touch-mode', 'pan');
@@ -310,7 +310,7 @@ describe('<PublicViewerPage />', () => {
 
     // Advance to Step 3 (Zoom), tap Acercar (+) -> zoomIn called + Step 3 succeeds
     await user.click(screen.getByRole('button', { name: 'Siguiente' }));
-    expect(screen.getByText('Paso 3 de 3')).toBeInTheDocument();
+    expect(screen.getByText('Paso 3 de 4')).toBeInTheDocument();
     expect(screen.getByTestId('mock-model-viewer')).toHaveAttribute('data-touch-mode', 'rotate');
     await user.click(zoomInBtn);
     expect(viewerMock.zoomInSpy).toHaveBeenCalledTimes(1);
@@ -326,7 +326,7 @@ describe('<PublicViewerPage />', () => {
     await user.click(panToggle);
     expect(panToggle).toHaveAttribute('aria-pressed', 'true');
     await user.click(screen.getByRole('button', { name: 'Mostrar guía de navegación' }));
-    expect(screen.getByText('Paso 1 de 3')).toBeInTheDocument();
+    expect(screen.getByText('Paso 1 de 4')).toBeInTheDocument();
     expect(rotateToggle).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('mock-model-viewer')).toHaveAttribute('data-touch-mode', 'rotate');
     await user.click(screen.getByRole('button', { name: 'Cerrar guía' }));
